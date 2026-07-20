@@ -197,7 +197,7 @@ export const translations = {
       },
     },
     colophon: {
-      rights: 'Matias Negro \u00a9 2025',
+      rights: 'Matias Negro \u00a9 2026',
       backToTop: 'Torna all\u2019inizio',
     },
   },
@@ -394,7 +394,7 @@ export const translations = {
       },
     },
     colophon: {
-      rights: 'Matias Negro \u00a9 2025',
+      rights: 'Matias Negro \u00a9 2026',
       backToTop: 'Back to top',
     },
   },
@@ -591,7 +591,7 @@ export const translations = {
       },
     },
     colophon: {
-      rights: 'Matias Negro \u00a9 2025',
+      rights: 'Matias Negro \u00a9 2026',
       backToTop: 'Volver arriba',
     },
   },

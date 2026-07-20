@@ -8,8 +8,6 @@ export default function Colophon() {
   return (
     <footer className="colophon">
       <div className="colophon-inner">
-        <span>{c.type}</span>
-        <span>{c.stack}</span>
         <span>{c.rights}</span>
         <a className="u-link to-top" href="#top">
           {c.backToTop} <ArrowUp size={13} aria-hidden="true" />

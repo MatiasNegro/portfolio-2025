@@ -197,10 +197,8 @@ export const translations = {
       },
     },
     colophon: {
-      type: 'Composto in Fraunces, Archivo & IBM Plex Mono',
-      stack: 'React + Vite — Cloudflare Pages',
-      rights: '© 2025 Matias Negro',
-      backToTop: 'Torna all’inizio',
+      rights: 'Matias Negro \u00a9 2025',
+      backToTop: 'Torna all\u2019inizio',
     },
   },
 
@@ -396,9 +394,7 @@ export const translations = {
       },
     },
     colophon: {
-      type: 'Set in Fraunces, Archivo & IBM Plex Mono',
-      stack: 'React + Vite — Cloudflare Pages',
-      rights: '© 2025 Matias Negro',
+      rights: 'Matias Negro \u00a9 2025',
       backToTop: 'Back to top',
     },
   },
@@ -595,9 +591,7 @@ export const translations = {
       },
     },
     colophon: {
-      type: 'Compuesto en Fraunces, Archivo & IBM Plex Mono',
-      stack: 'React + Vite — Cloudflare Pages',
-      rights: '© 2025 Matias Negro',
+      rights: 'Matias Negro \u00a9 2025',
       backToTop: 'Volver arriba',
     },
   },

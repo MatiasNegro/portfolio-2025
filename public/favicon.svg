@@ -1,14 +1,5 @@
-<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 100 100">
-  <rect width="100" height="100" rx="24" fill="#1e293b"/>
-  
-  <rect width="96" height="96" x="2" y="2" rx="22" fill="none" stroke="#334155" stroke-width="2"/>
-  
-  <text x="50" y="66" 
-        font-family="ui-sans-serif, system-ui, sans-serif" 
-        font-size="48" 
-        font-weight="bold" 
-        fill="#60a5fa" 
-        text-anchor="middle">
-    MN
-  </text>
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 64 64">
+  <rect width="64" height="64" fill="#1b1712"/>
+  <text x="32" y="41" font-family="Georgia, 'Times New Roman', serif" font-style="italic" font-size="28" fill="#f5f1e8" text-anchor="middle">MN</text>
+  <rect x="10" y="50" width="44" height="4" fill="#d64b1f"/>
 </svg>

@@ -20,7 +20,7 @@ export const translations = {
       ],
     },
     masthead: {
-      overlineLeft: 'Portfolio — 2025',
+      overlineLeft: 'Portfolio — 2026',
       overlineRight: 'Cesano Maderno (MB) / Dalmine (BG), Italia',
       firstName: 'Matias',
       lastName: 'Negro',
@@ -217,7 +217,7 @@ export const translations = {
       ],
     },
     masthead: {
-      overlineLeft: 'Portfolio — 2025',
+      overlineLeft: 'Portfolio — 2026',
       overlineRight: 'Cesano Maderno (MB) / Dalmine (BG), Italy',
       firstName: 'Matias',
       lastName: 'Negro',
@@ -414,7 +414,7 @@ export const translations = {
       ],
     },
     masthead: {
-      overlineLeft: 'Portfolio — 2025',
+      overlineLeft: 'Portfolio — 2026',
       overlineRight: 'Cesano Maderno (MB) / Dalmine (BG), Italia',
       firstName: 'Matias',
       lastName: 'Negro',

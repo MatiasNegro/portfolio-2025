@@ -1,10 +1,12 @@
 import * as THREE from 'three';
-import { NODES, PATHS, SERVICE_SLOTS, SHOTS, SPAN, WORKER_SLOTS, isNarrow, pointAt } from './layout.js';
+import { LINE_AT, NODES, PATHS, SERVICE_SLOTS, SHOTS, SPAN, WALK, WORKER_SLOTS, isNarrow, pointAt } from './layout.js';
+import { bake, live } from './bake.js';
+import { createLineModel } from './lineModel.js';
 import { SAMPLES, createSimulation } from './simulation.js';
 
 const THEMES = {
-  light: { block: '#ffffff', edge: '#1b2530', edgeOpacity: 0.5, plate: '#e6eaed', track: '#b9c2ca', inset: '#1b2530', packet: '#1d45e8', telemetry: '#0f1317', ok: '#12a05c', down: '#e0352b', shadow: 0.16, sky: 2.1, sun: 1.9 },
-  dark: { block: '#2b333c', edge: '#9aa7b5', edgeOpacity: 0.5, plate: '#1a2027', track: '#3b4651', inset: '#0c0f12', packet: '#6d8cff', telemetry: '#e8edf2', ok: '#35c97f', down: '#ff5b50', shadow: 0.45, sky: 2.0, sun: 2.4 },
+  light: { block: '#ffffff', edge: '#1b2530', edgeOpacity: 0.5, plate: '#e6eaed', track: '#b9c2ca', inset: '#1b2530', raw: '#c3ccd4', slat: '#3d4a57', packet: '#1d45e8', telemetry: '#0f1317', ok: '#12a05c', down: '#e0352b', shadow: 0.16, sky: 2.1, sun: 1.9 },
+  dark: { block: '#2b333c', edge: '#9aa7b5', edgeOpacity: 0.5, plate: '#1a2027', track: '#3b4651', inset: '#0c0f12', raw: '#66727f', slat: '#2a323a', packet: '#6d8cff', telemetry: '#e8edf2', ok: '#35c97f', down: '#ff5b50', shadow: 0.45, sky: 2.0, sun: 2.4 },
 };
 const MAX_PACKETS = 240;
 const PACKET_Y = 0.24;
@@ -37,7 +39,8 @@ export function createScene({ canvas, labels, onStats, freeBox, theme, running }
   const flat = () => new THREE.MeshBasicMaterial();
   const mat = {
     block: lambert(), plate: lambert(), track: flat(), inset: flat(), packet: lambert(),
-    telemetry: lambert(), alert: lambert(), ok: flat(), down: flat(), dim: flat(),
+    telemetry: lambert(), alert: lambert(), ok: flat(), down: flat(), dim: flat(), warn: flat(),
+    raw: lambert(), slat: flat(), smoke: lambert(),
     edge: new THREE.LineBasicMaterial({ transparent: true }),
     shadow: new THREE.ShadowMaterial(),
   };
@@ -73,6 +76,8 @@ export function createScene({ canvas, labels, onStats, freeBox, theme, running }
   floor.castShadow = false;
 
   /* ---------- Tracciati ---------- */
+  const tracks = new THREE.Group();
+  scene.add(tracks);
   const seen = new Set();
   Object.values(PATHS).flat().forEach(({ points }) => {
     points.slice(1).forEach((b, i) => {
@@ -82,9 +87,11 @@ export function createScene({ canvas, labels, onStats, freeBox, theme, running }
       seen.add(key);
       const w = Math.abs(a[0] - b[0]) + 0.07;
       const d = Math.abs(a[1] - b[1]) + 0.07;
-      plain(scene, [w, 0.012, d], [(a[0] + b[0]) / 2, 0.062, (a[1] + b[1]) / 2], mat.track);
+      plain(tracks, [w, 0.012, d], [(a[0] + b[0]) / 2, 0.062, (a[1] + b[1]) / 2], mat.track);
     });
   });
+
+  bake(tracks);
 
   /* ---------- Nodi ---------- */
   const builds = []; // gruppi che si costruiscono all'avvio, nell'ordine
@@ -100,7 +107,7 @@ export function createScene({ canvas, labels, onStats, freeBox, theme, running }
   block(web, [2.5, 1.6, 0.14], [0, 0.12, 0]);
   plain(web, [2.5, 0.16, 0.02], [0, 1.54, 0.08], mat.inset);
   plain(web, [0.55, 1.1, 0.02], [-0.85, 0.28, 0.08], mat.track);
-  plain(web, [1.4, 0.5, 0.02], [0.3, 0.88, 0.08], mat.packet);
+  const webScreen = live(plain(web, [1.4, 0.5, 0.02], [0.3, 0.88, 0.08], mat.packet));
   plain(web, [0.64, 0.42, 0.02], [-0.08, 0.28, 0.08], mat.track);
   plain(web, [0.64, 0.42, 0.02], [0.68, 0.28, 0.08], mat.track);
 
@@ -108,13 +115,13 @@ export function createScene({ canvas, labels, onStats, freeBox, theme, running }
   const mobile = node(NODES.mobile.at);
   block(mobile, [1.1, 0.12, 0.9], [0, 0, 0]);
   block(mobile, [0.86, 1.6, 0.14], [0, 0.12, 0]);
-  plain(mobile, [0.68, 0.34, 0.02], [0, 1.2, 0.08], mat.packet);
+  const mobileScreen = live(plain(mobile, [0.68, 0.34, 0.02], [0, 1.2, 0.08], mat.packet));
   [0.92, 0.68, 0.44].forEach((y) => plain(mobile, [0.68, 0.14, 0.02], [0, y, 0.08], mat.track));
 
   // Gateway: un ponte che il traffico attraversa
   const gateway = node(NODES.gateway.at);
   block(gateway, [3.6, 0.6, 1], [0, 0.1, 0]);
-  [-1.2, -0.4, 0.4, 1.2].forEach((x) => plain(gateway, [0.5, 0.26, 0.02], [x, 0.26, 0.51], mat.inset));
+  const ports = [-1.2, -0.4, 0.4, 1.2].map((x) => live(plain(gateway, [0.5, 0.26, 0.02], [x, 0.26, 0.51], mat.inset)));
 
   // Istanze: rack con feritoie, led di stato e tetto su cui si accumula la coda
   block(scene, [7.9, 0.05, 5], [-0.75, 0, 0.5], mat.plate);
@@ -122,23 +129,24 @@ export function createScene({ canvas, labels, onStats, freeBox, theme, running }
     const g = group(at);
     const body = new THREE.Group();
     g.add(body);
-    const shell = block(body, [w, h, w], [0, 0.05, 0]);
+    const shell = live(block(body, [w, h, w], [0, 0.05, 0]));
     const rows = Math.floor((h - 0.3) / 0.3);
     for (let r = 0; r < rows; r += 1) {
       plain(body, [w * 0.62, 0.09, 0.02], [-w * 0.09, 0.27 + r * 0.3, w / 2 + 0.005], mat.inset);
       plain(body, [0.02, 0.09, w * 0.72], [w / 2 + 0.005, 0.27 + r * 0.3, 0], mat.inset);
     }
-    const led = plain(body, [w * 0.12, 0.12, 0.03], [w * 0.36, h - 0.24, w / 2 + 0.005], mat.ok);
+    const led = live(plain(body, [w * 0.12, 0.12, 0.03], [w * 0.36, h - 0.24, w / 2 + 0.005], mat.ok));
     // L'impronta resta visibile anche quando l'istanza è spenta
     const slot = new THREE.LineSegments(new THREE.EdgesGeometry(new THREE.BoxGeometry(w, 0.001, w)), mat.edge);
     slot.position.y = 0.06;
     g.add(slot);
+    bake(body);
     return { body, shell, led, height: h };
   };
   const services = SERVICE_SLOTS.map((at) => rack([1.4, 1.75], at));
   const workers = WORKER_SLOTS.map((at) => {
     const r = rack([1.3, 1.15], at);
-    r.rotor = block(r.body, [0.8, 0.1, 0.22], [0, 1.26, 0]);
+    r.rotor = live(block(r.body, [0.8, 0.1, 0.22], [0, 1.26, 0]));
     return r;
   });
 
@@ -147,7 +155,7 @@ export function createScene({ canvas, labels, onStats, freeBox, theme, running }
   [0, 0.58, 1.16].forEach((y) =>
     outlined(new THREE.CylinderGeometry(1.25, 1.25, 0.46, 56), mat.block, sql, [0, y + 0.23, 0], 40)
   );
-  [0.46, 1.04].forEach((y) => mesh(new THREE.CylinderGeometry(1.05, 1.05, 0.12, 40), mat.inset, sql, [0, y + 0.06, 0]));
+  const rings = [0.46, 1.04].map((y) => live(mesh(new THREE.CylinderGeometry(1.05, 1.05, 0.12, 40), mat.inset, sql, [0, y + 0.06, 0])));
 
   // Kafka: una vasca con le celle dei messaggi
   const kafka = node([7.5, -2.45]);
@@ -162,45 +170,43 @@ export function createScene({ canvas, labels, onStats, freeBox, theme, running }
     cells.push(block(llm, [0.52, 0.52, 0.52], at));
   }
 
-  // Linea di produzione: nastro, varco di misura, robot, pressa e quadro PLC
-  const plc = node(NODES.plc.at);
-  const LINE = 5.6;
-  block(plc, [1.7, 0.5, LINE], [0, 0, 0]);
-  plain(plc, [1, 0.02, LINE], [0, 0.505, 0], mat.inset);
-  // pressa
-  block(plc, [0.3, 2, 0.9], [-0.85, 0.5, -1.4]);
-  block(plc, [0.3, 2, 0.9], [0.85, 0.5, -1.4]);
-  block(plc, [2, 0.45, 1.1], [0, 2.5, -1.4]);
-  const ram = block(plc, [0.8, 0.7, 0.7], [0, 1.5, -1.4]);
-  // colonna luminosa: verde in marcia, rossa in allarme
-  plain(plc, [0.06, 0.2, 0.06], [0.75, 2.95, -1.4], mat.inset);
-  const beacon = (y) => mesh(new THREE.CylinderGeometry(0.13, 0.13, 0.2, 20), mat.dim, plc, [0.75, y, -1.4], false);
-  const lights = { ok: beacon(3.22), down: beacon(3.44) };
-  // varco di misura
-  block(plc, [0.14, 1.1, 0.24], [-0.72, 0.5, 2]);
-  block(plc, [0.14, 1.1, 0.24], [0.72, 0.5, 2]);
-  block(plc, [1.58, 0.2, 0.24], [0, 1.6, 2]);
-  const beam = plain(plc, [1.3, 0.03, 0.03], [0, 0.9, 2], mat.packet);
-  // robot
-  const robot = new THREE.Group();
-  robot.position.set(1.75, 0, 0.35);
-  plc.add(robot);
-  outlined(new THREE.CylinderGeometry(0.42, 0.5, 0.5, 28), mat.block, robot, [0, 0.25, 0], 40);
-  const shoulder = new THREE.Group();
-  shoulder.position.y = 0.5;
-  robot.add(shoulder);
-  block(shoulder, [0.34, 1.3, 0.34], [0, 0, 0]);
-  const elbow = new THREE.Group();
-  elbow.position.y = 1.3;
-  shoulder.add(elbow);
-  block(elbow, [1.5, 0.26, 0.28], [-0.6, -0.13, 0]);
-  block(elbow, [0.12, 0.46, 0.12], [-1.25, -0.55, 0], mat.packet);
-  // quadro elettrico con il PLC, collegato alla linea
-  block(plc, [0.8, 1.7, 1], [-2.5, 0, -0.1]);
-  plain(plc, [0.56, 0.36, 0.02], [-2.5, 1.16, 0.41], mat.packet);
-  [0.86, 0.66, 0.46].forEach((y) => plain(plc, [0.56, 0.07, 0.02], [-2.5, y, 0.41], mat.inset));
-  plain(plc, [1.3, 0.012, 0.07], [-1.5, 0.062, 0], mat.track);
-  const parts = [0, 1, 2, 3, 4].map(() => block(plc, [0.42, 0.24, 0.42], [0, 0.52, 0]));
+  // Linea di produzione: la geometria sta in lineModel.js, la logica in line.js
+  const plc = node(LINE_AT);
+  const drawLine = createLineModel({ parent: plc, kit: { block, plain, outlined, mesh }, mat });
+
+  // Tecnico: gilet blu e casco, aspetta vicino all'app che lo avviserà
+  const person = group(WALK.points[0]);
+  builds.push(person);
+  const legs = [-0.09, 0.09].map((x) => {
+    const hip = new THREE.Group();
+    hip.position.set(x, 0.42, 0);
+    person.add(hip);
+    block(hip, [0.13, 0.42, 0.15], [0, -0.42, 0], mat.inset);
+    return hip;
+  });
+  const torso = new THREE.Group();
+  torso.position.y = 0.42;
+  person.add(torso);
+  block(torso, [0.38, 0.46, 0.24], [0, 0, 0], mat.packet);
+  mesh(new THREE.SphereGeometry(0.15, 20, 14), mat.raw, torso, [0, 0.62, 0]);
+  mesh(new THREE.SphereGeometry(0.175, 20, 10, 0, Math.PI * 2, 0, Math.PI / 2), mat.block, torso, [0, 0.64, 0]);
+  const arm = new THREE.Group();
+  arm.position.set(0.25, 0.42, 0);
+  torso.add(arm);
+  block(arm, [0.11, 0.4, 0.12], [0, -0.4, 0], mat.packet);
+
+  const drawTechnician = () => {
+    const { d, state } = sim.technician;
+    const [x, z] = pointAt(WALK, d);
+    const [ax, az] = pointAt(WALK, d + (state === 'back' ? -0.1 : 0.1));
+    person.position.set(x, 0, z);
+    const walking = state === 'back' || (state === 'going' && d < WALK.length);
+    if (walking && (ax !== x || az !== z)) person.rotation.y = Math.atan2(ax - x, az - z);
+    else if (state === 'repairing' || state === 'going') person.rotation.y = Math.PI / 2; // verso la pressa
+    else person.rotation.y = Math.PI * 0.2;
+    legs.forEach((leg, i) => (leg.rotation.x = walking ? Math.sin(d * 7 + i * Math.PI) * 0.6 : 0));
+    arm.rotation.x = state === 'repairing' ? -1.5 + Math.sin(clock * 14) * 0.35 : walking ? Math.sin(d * 7) * 0.5 : 0;
+  };
 
   // Analisi: un cruscotto con le ultime letture, una barra ciascuna
   const analytics = node(NODES.analytics.at);
@@ -209,7 +215,7 @@ export function createScene({ canvas, labels, onStats, freeBox, theme, running }
   plain(analytics, [2.1, 0.12, 0.02], [0, 1.74, -0.87], mat.inset);
   [0.62, 1.02, 1.42].forEach((y) => plain(analytics, [2.1, 0.02, 0.02], [0, y, -0.87], mat.track));
   const bars = Array.from({ length: SAMPLES }, (_, i) => {
-    const bar = new THREE.Group();
+    const bar = live(new THREE.Group());
     bar.position.set(-0.95 + i * 0.211, 0.12, 0.1);
     analytics.add(bar);
     return { bar, shell: block(bar, [0.15, 1, 0.2], [0, 0, 0]), height: 0.5 };
@@ -225,8 +231,10 @@ export function createScene({ canvas, labels, onStats, freeBox, theme, running }
       plain(erp, [0.6, 0.2, 0.02], [x, y, 1.16], mat.track);
       plain(erp, [0.18, 0.05, 0.03], [x, y + 0.08, 1.17], mat.inset);
     }
-    return plain(erp, [0.5, 0.03, 0.5], [x, 0.12 + h, 0.6], mat.track);
+    return live(plain(erp, [0.5, 0.03, 0.5], [x, 0.12 + h, 0.6], mat.track));
   });
+
+  [web, mobile, gateway, sql, kafka, analytics, erp].forEach(bake);
 
   /* ---------- Messaggi: istanze di uno stesso cubo ---------- */
   const cube = new THREE.BoxGeometry(0.27, 0.27, 0.27);
@@ -240,26 +248,36 @@ export function createScene({ canvas, labels, onStats, freeBox, theme, running }
   const pools = { request: pool(mat.packet), telemetry: pool(mat.telemetry), alert: pool(mat.alert) };
   const matrix = new THREE.Matrix4();
 
-  const drawPackets = () => {
+  const roofs = SERVICE_SLOTS.map(() => 0);
+  const ease = (speed, dt) => 1 - Math.exp(-speed * dt);
+
+  const drawPackets = (dt) => {
     const count = { request: 0, telemetry: 0, alert: 0 };
-    const put = (kind, x, y, z) => {
-      if (count[kind] >= MAX_PACKETS) return;
-      pools[kind].setMatrixAt(count[kind], matrix.makeTranslation(x, y, z));
+    const put = (kind, x, y, z, size = 1) => {
+      if (count[kind] >= MAX_PACKETS || size < 0.02) return;
+      matrix.makeScale(size, size, size).setPosition(x, y, z);
+      pools[kind].setMatrixAt(count[kind], matrix);
       count[kind] += 1;
     };
     sim.packets.forEach((p) => {
       const [x, z] = pointAt(p.path, p.d);
       put(p.kind, x, PACKET_Y, z);
     });
+    // Sui tetti la coda cresce e cala un cubo alla volta, senza scatti
     sim.services.forEach((s, i) => {
       const [x, z] = SERVICE_SLOTS[i];
-      for (let q = 0; q < Math.min(s.queue, 18); q += 1) {
+      roofs[i] += (Math.min(s.queue, 18) - roofs[i]) * ease(12, dt);
+      for (let q = 0; q < roofs[i]; q += 1) {
         const layer = Math.floor(q / 9);
-        put('request', x + ((q % 3) - 1) * 0.38, 1.95 + layer * 0.32, z + ((Math.floor(q / 3) % 3) - 1) * 0.38);
+        put('request', x + ((q % 3) - 1) * 0.38, 1.95 + layer * 0.32, z + ((Math.floor(q / 3) % 3) - 1) * 0.38, Math.min(roofs[i] - q, 1));
       }
     });
-    sim.broker.slice(0, 30).forEach((value, q) => {
-      put(sim.kindOf(value), 7.5 + ((q % 3) - 1) * 0.38, 0.32, -4.45 + Math.floor(q / 3) * 0.44);
+    // In Kafka ogni messaggio entra da un capo e avanza man mano che la coda scorre
+    sim.broker.slice(0, 30).forEach((m, q) => {
+      const goal = [7.5 + ((q % 3) - 1) * 0.38, -4.45 + Math.floor(q / 3) * 0.44];
+      m.spot ??= [7.5, -0.4];
+      m.spot = m.spot.map((v, i) => v + (goal[i] - v) * ease(6, dt));
+      put(sim.kindOf(m), m.spot[0], 0.32, m.spot[1]);
     });
     Object.entries(pools).forEach(([kind, m]) => {
       m.count = count[kind];
@@ -269,7 +287,7 @@ export function createScene({ canvas, labels, onStats, freeBox, theme, running }
 
   /* ---------- Stato ---------- */
   const sim = createSimulation();
-  for (let i = 0; i < 160; i += 1) sim.step(0.05); // si parte a regime, non da vuoto
+  for (let i = 0; i < 280; i += 1) sim.step(0.05); // si parte a regime, non da vuoto
   let playing = running;
   let clock = 0;
   let intro = running ? 0 : 1;
@@ -286,40 +304,38 @@ export function createScene({ canvas, labels, onStats, freeBox, theme, running }
   };
   const introScale = (order) => smooth(Math.min(Math.max(intro * 2.4 - order * 0.16, 0), 1));
 
-  const update = () => {
-    builds.forEach((g, i) => (g.scale.y = Math.max(introScale(i), 0.001)));
+  const update = (dt) => {
+    const { pulse, incident } = sim;
+    const open = incident && !incident.repaired;
+    builds.forEach((g, i) => (g.scale.y = Math.max(introScale(Math.min(i, 9)), 0.001)));
     services.forEach((v, i) => applyInstance(v, sim.services[i]));
     workers.forEach((v, i) => {
       applyInstance(v, sim.workers[i]);
-      if (sim.workers[i].queue) v.rotor.rotation.y = clock * 5;
+      if (sim.workers[i].queue && playing) v.rotor.rotation.y += dt * 6;
     });
-    cells.forEach((c, i) => (c.material = (Math.floor(clock * 3) * 7 + i * 5) % 11 === 0 ? mat.packet : mat.block));
 
-    // Linea: i pezzi avanzano a scatti, pressa e robot lavorano durante la sosta
-    const beat = clock * 0.55;
-    const phase = beat % 1;
-    const advance = Math.floor(beat) + smooth(Math.min(phase / 0.45, 1));
-    const press = Math.sin(Math.min(Math.max((phase - 0.5) / 0.4, 0), 1) * Math.PI);
-    parts.forEach((p, i) => {
-      const k = (((i + advance) % 5) + 0.5) / 5;
-      p.position.z = LINE / 2 - k * LINE;
-    });
-    ram.position.y = 1.85 - press * 0.72;
-    shoulder.rotation.y = Math.sin(beat * Math.PI) * 0.7;
-    elbow.rotation.z = 0.12 + press * 0.22;
-    beam.visible = phase > 0.45;
-    lights.ok.material = sim.machineAlert ? mat.dim : mat.ok;
-    lights.down.material = sim.machineAlert ? mat.down : mat.dim;
+    // Ogni nodo si accende solo quando sta davvero lavorando
+    cells.forEach((c, i) => (c.material = sim.thinking > 0 && (Math.floor(clock * 6) * 7 + i * 5) % 6 === 0 ? mat.packet : mat.block));
+    rings.forEach((m) => (m.material = pulse.sql > 0.3 ? mat.packet : mat.inset));
+    ports.forEach((m, i) => (m.material = pulse.gateway > i * 0.2 + 0.1 ? mat.packet : mat.inset));
+    webScreen.material = open && incident.job ? mat.alert : mat.packet;
+    mobileScreen.material = open && incident.notified ? mat.alert : mat.packet;
+    // Moduli dell'ERP: ordini, magazzino, produzione
+    modules[0].material = pulse.orders ? mat.packet : mat.track;
+    modules[1].material = pulse.stock ? mat.packet : mat.track;
+    modules[2].material = open && incident.job ? mat.alert : incident?.repaired ? mat.ok : mat.track;
+
+    drawLine(sim.line, clock, sim.technician.state === 'repairing');
+    drawTechnician();
 
     bars.forEach((b, i) => {
       const sample = sim.samples[i];
-      const goal = sample ? 0.15 + Math.max(sample.value - 53, 0) * 0.06 : 0.05;
-      b.height += (goal - b.height) * 0.25;
+      const goal = sample ? 0.12 + Math.max(sample.value - 53, 0) * 0.045 : 0.05;
+      b.height += (goal - b.height) * ease(12, dt);
       b.bar.scale.y = Math.max(b.height, 0.02);
       b.shell.material = sample?.alert ? mat.alert : mat.packet;
     });
-    modules.forEach((m, i) => (m.material = i === sim.erp.last ? (sim.job ? mat.alert : mat.packet) : mat.track));
-    drawPackets();
+    drawPackets(dt);
   };
 
   /* ---------- Camera ---------- */
@@ -366,15 +382,21 @@ export function createScene({ canvas, labels, onStats, freeBox, theme, running }
       spot.set(at[0], top, at[1]).project(camera);
       const x = ((spot.x + 1) / 2) * size.w;
       const y = ((1 - spot.y) / 2) * size.h;
-      el.style.transform = `translate(${x.toFixed(1)}px, ${y.toFixed(1)}px) translate(-50%, -100%)`;
+      // Vicino al bordo l'indicatore rientra, ma il gambo continua a puntare il nodo
+      const half = el.offsetWidth / 2 + 8;
+      const inside = Math.min(Math.max(x, half), size.w - half);
+      el.style.transform = `translate(${inside.toFixed(1)}px, ${y.toFixed(1)}px) translate(-50%, -100%)`;
+      el.style.setProperty('--stem', `${(x - inside).toFixed(1)}px`);
       const narrow = isNarrow(size.w, size.h);
       // In apertura, se il modello è piccolo, restano solo i nodi principali o nessuno
       const opening = eased < 0.5;
       const crowded = opening && (narrow || openingScale < 20 || (openingScale < 27 && !KEY_NODES.includes(id)));
       // Fuori dai bordi, o sotto al testo, un indicatore darebbe solo fastidio
-      const left = narrow ? 70 : eased > 0.5 ? size.w * 0.42 : 0;
-      const fits = x > left && x < size.w - 60 && y > (narrow ? 130 : 110) && y < size.h - 20;
-      el.style.opacity = visible.includes(id) && intro > 0.8 && !crowded && fits ? 1 : 0;
+      const left = narrow ? 24 : eased > 0.5 ? size.w * 0.42 : 0;
+      const fits = x > left && x < size.w - 24 && y > (narrow ? 130 : 110) && y < size.h - 20;
+      // Sul telefono c'è posto per un indicatore solo: il protagonista della scena
+      const shown = narrow ? visible[0] === id : visible.includes(id);
+      el.style.opacity = shown && intro > 0.8 && !crowded && fits ? 1 : 0;
     });
   };
 
@@ -384,8 +406,8 @@ export function createScene({ canvas, labels, onStats, freeBox, theme, running }
   let lastStats = 0;
   let onScreen = true;
 
-  const render = () => {
-    update();
+  const render = (dt = 0) => {
+    update(dt);
     placeLabels(placeCamera());
     renderer.render(scene, camera);
   };
@@ -403,7 +425,7 @@ export function createScene({ canvas, labels, onStats, freeBox, theme, running }
       sim.step(dt);
       clock += dt;
     }
-    render();
+    render(playing ? dt : 0);
     if (now - lastStats > 250) {
       lastStats = now;
       reportStats();
@@ -469,6 +491,10 @@ export function createScene({ canvas, labels, onStats, freeBox, theme, running }
     ['block', 'edge', 'plate', 'track', 'inset', 'packet', 'telemetry', 'ok', 'down'].forEach((k) => mat[k].color.set(t[k]));
     mat.alert.color.set(t.down);
     mat.dim.color.set(t.track);
+    mat.warn.color.set('#f2a60d');
+    mat.raw.color.set(t.raw);
+    mat.slat.color.set(t.slat);
+    mat.smoke.color.set(t.track);
     mat.edge.opacity = t.edgeOpacity;
     mat.shadow.opacity = t.shadow;
     sky.intensity = t.sky;
@@ -497,7 +523,10 @@ export function createScene({ canvas, labels, onStats, freeBox, theme, running }
       sim.killBusiest();
       reportStats();
     },
-    triggerAnomaly: () => sim.triggerAnomaly(),
+    triggerAnomaly: () => {
+      sim.triggerAnomaly();
+      reportStats();
+    },
     dispose: () => {
       sleep();
       resize.disconnect();

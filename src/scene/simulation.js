@@ -1,27 +1,34 @@
-import { PATHS, SERVICE_SLOTS, WORKER_SLOTS, reversed } from './layout.js';
+import { PATHS, SERVICE_SLOTS, WALK, WORKER_SLOTS, reversed } from './layout.js';
+import { createLine } from './line.js';
 
 /**
  * Simulazione a eventi del sistema, senza nulla di grafico: bilanciamento sul
  * meno carico, autoscaling, ripristino delle istanze cadute, coda che assorbe
- * i picchi. Le letture delle macchine passano da Kafka all'analisi; se una è
- * anomala, l'analisi la riconosce e apre un intervento nell'ERP.
+ * i picchi. Le letture della linea passano da Kafka all'analisi.
+ *
+ * Un'anomalia ha conseguenze: la pressa si scalda, rovina un pezzo e la linea
+ * si ferma. Riparte solo quando l'analisi se n'è accorta, l'ERP ha aperto
+ * l'intervento, l'app ha avvisato il tecnico e il tecnico ha riparato.
  */
 const SPEED = 4.2; // unità al secondo
 const SERVICE_TIME = 0.55;
 const WORKER_TIME = 0.42;
 const PER_INSTANCE = 1.3; // richieste/s che l'autoscaler affida a un'istanza
 const HEAL_AFTER = 3.5;
-const telemetryRate = (t) => 2.9 + 2.6 * Math.sin(t * 0.45); // a ondate, come un turno di produzione
+const telemetryRate = (t) => 2.9 + 2.6 * Math.sin(t * 0.45); // a ondate
+const IDLE_RATE = 1.2; // letture/s a linea ferma
 const PREFETCH = 3; // messaggi che un worker prende in carico insieme
-const ALERT_FOR = 7; // secondi in cui un'anomalia resta segnalata
+const WALK_SPEED = 2.2;
+const REPAIR_TIME = 2.2;
+const THINK_TIME = 1.4; // quanto l'LLM elabora una richiesta
+const EPILOGUE = 7; // secondi in cui l'esito dell'intervento resta visibile
 const WINDOW = 3; // secondi su cui si misurano le frequenze
-const TOLERANCE = 8; // °C oltre la media mobile: è un'anomalia
+const TOLERANCE = 8; // °C oltre la temperatura abituale: è un'anomalia
 export const SAMPLES = 10; // letture mostrate dal cruscotto
 export const MIN_RATE = 1;
 export const MAX_RATE = 8;
 
 const instance = (up) => ({ state: up ? 'up' : 'off', level: 0, queue: 0, work: 0, timer: 0 });
-const mean = (list) => list.reduce((a, b) => a + b, 0) / (list.length || 1);
 
 export function createSimulation() {
   const sim = {
@@ -30,21 +37,29 @@ export function createSimulation() {
     services: SERVICE_SLOTS.map((_, i) => instance(i < 3)),
     workers: WORKER_SLOTS.map(() => ({ ...instance(true), items: [], pull: 0 })),
     waiting: 0, // richieste ferme al gateway perché nessuna istanza risponde
-    broker: [], // temperature in coda, in ordine di arrivo
+    broker: [], // messaggi in coda, in ordine di arrivo: { value } o { stock }
     samples: [], // ultime letture arrivate all'analisi: { value, alert }
-    erp: { records: 0, jobs: 0, last: 0 }, // `last`: modulo toccato per ultimo
-    machineAlert: 0,
-    alert: 0,
-    job: 0,
+    erp: { records: 0, jobs: 0, stock: 16 },
+    incident: null, // { stop, detected, job, notified, repaired }: quando è successo cosa
+    technician: { d: 0, state: 'idle' }, // idle | going | repairing | back
+    pulse: { sql: 0, gateway: 0, orders: 0, stock: 0 }, // lampi di attività, 1 → 0
+    thinking: 0,
   };
+  sim.line = createLine({
+    onStop: () => {
+      if (sim.incident) sim.incident.stop = time;
+    },
+    // Ogni pallet a scaffale (o spedito) diventa un messaggio, come le letture
+    onStored: (stock) => send(PATHS.telemetry, () => sim.broker.push({ stock }), 'telemetry'),
+  });
   let time = 0;
   let nextRequest = 0;
   let nextTelemetry = 0;
   let served = 0;
   let stored = 0;
-  let spikes = 0;
   let wanted = 3;
-  const events = { web: [], mobile: [], plc: [], sql: [], llm: 0 };
+  let usual = 60; // temperatura abituale, appresa dalle letture
+  const events = { web: [], mobile: [], sql: [], llm: 0 };
 
   const mark = (id) => events[id].push(time);
   const perSecond = (id) => {
@@ -57,20 +72,8 @@ export function createSimulation() {
   const load = (i) => sim.services[i].queue + inFlight(PATHS.toService[i]);
 
   /* ---------- Richieste ---------- */
-  const toErp = (path, job) =>
-    send(
-      path,
-      () => {
-        sim.erp.records += 1;
-        sim.erp.last = sim.erp.records % 3;
-        if (!job) return;
-        sim.erp.jobs += 1;
-        sim.job = ALERT_FOR;
-      },
-      job ? 'alert' : 'request'
-    );
-
   const route = () => {
+    sim.pulse.gateway = 1;
     const up = sim.services.map((s, i) => i).filter((i) => sim.services[i].state === 'up');
     if (!up.length) {
       sim.waiting += 1;
@@ -85,8 +88,13 @@ export function createSimulation() {
 
   const store = () => {
     mark('sql');
+    sim.pulse.sql = 1;
     stored += 1;
-    if (stored % 3 === 0) toErp(PATHS.toErp, false);
+    if (stored % 3) return;
+    send(PATHS.toErp, () => {
+      sim.erp.records += 1;
+      sim.pulse.orders = 1;
+    });
   };
 
   const finish = (i) => {
@@ -96,34 +104,82 @@ export function createSimulation() {
       return;
     }
     send(PATHS.toLlm[i], () => {
-      events.llm += 1;
-      send(PATHS.llmToSql, store);
+      sim.thinking = THINK_TIME;
     });
   };
 
   /* ---------- Letture dalle macchine ---------- */
-  const isHot = (value) => value > 60 + TOLERANCE + 5;
-
-  const analyse = (value) => {
-    const usual = sim.samples.filter((s) => !s.alert).map((s) => s.value);
-    const alert = usual.length > 3 && value > mean(usual) + TOLERANCE;
-    sim.samples = [...sim.samples, { value, alert }].slice(-SAMPLES);
-    if (!alert) return;
-    sim.alert = ALERT_FOR;
-    toErp(PATHS.analyticsToErp, true);
-  };
+  const kindOf = ({ value = 0 }) => (value > 60 + TOLERANCE + 4 ? 'alert' : 'telemetry');
+  sim.kindOf = kindOf;
 
   const read = () => {
-    const spike = spikes > 0;
-    if (spike) spikes -= 1;
-    const value = 60 + 3 * Math.sin(time * 0.6) + (Math.random() - 0.5) * 3 + (spike ? 20 : 0);
-    if (spike) sim.machineAlert = ALERT_FOR;
-    mark('plc');
-    send(PATHS.telemetry, () => sim.broker.push(value), spike ? 'alert' : 'telemetry');
+    const message = { value: sim.line.temp + (Math.random() - 0.5) * 3 };
+    send(PATHS.telemetry, () => sim.broker.push(message), kindOf(message));
   };
 
-  const kindOf = (value) => (isHot(value) ? 'alert' : 'telemetry');
-  sim.kindOf = kindOf;
+  const analyse = ({ value }) => {
+    // Il riferimento impara solo dalle letture buone: non si abitua mai al guasto
+    const alert = value > usual + TOLERANCE;
+    if (!alert) usual += (value - usual) * 0.1;
+    sim.samples = [...sim.samples, { value, alert }].slice(-SAMPLES);
+    // Un solo intervento per volta, anche se le letture fuori scala sono tante
+    if (!alert || !sim.incident || sim.incident.detected) return;
+    sim.incident.detected = time;
+    send(PATHS.analyticsToErp, openJob, 'alert');
+  };
+
+  const openJob = () => {
+    sim.incident.job = time;
+    sim.erp.jobs += 1;
+    send(
+      PATHS.erpToGateway,
+      () =>
+        send(
+          reversed(PATHS.mobile),
+          () => {
+            sim.incident.notified = time;
+            sim.technician.state = 'going';
+          },
+          'alert'
+        ),
+      'alert'
+    );
+  };
+
+  const deliver = (message) => {
+    mark('sql');
+    sim.pulse.sql = 1;
+    if (message.stock === undefined) {
+      send(PATHS.toAnalytics, () => analyse(message), kindOf(message));
+      return;
+    }
+    send(PATHS.toErp, () => {
+      sim.erp.stock += message.stock;
+      sim.pulse.stock = 1;
+    });
+  };
+
+  const stepTechnician = (dt) => {
+    const p = sim.technician;
+    if (p.state === 'going') {
+      p.d = Math.min(p.d + WALK_SPEED * dt, WALK.length);
+      // Aspetta che la linea sia davvero ferma prima di metterci le mani
+      if (p.d === WALK.length && sim.line.status === 'stopped') {
+        p.state = 'repairing';
+        p.timer = REPAIR_TIME;
+      }
+    } else if (p.state === 'repairing') {
+      p.timer -= dt;
+      if (p.timer > 0) return;
+      sim.line.restart();
+      sim.incident.repaired = time;
+      p.state = 'back';
+    } else if (p.state === 'back') {
+      p.d = Math.max(p.d - WALK_SPEED * dt, 0);
+      if (!p.d) p.state = 'idle';
+    }
+    if (sim.incident?.repaired && time - sim.incident.repaired > EPILOGUE && p.state === 'idle') sim.incident = null;
+  };
 
   /* ---------- Istanze ---------- */
   const work = (node, dt, duration, done) => {
@@ -164,16 +220,26 @@ export function createSimulation() {
     if (up.length) sim.kill(up.reduce((a, b) => (b.queue > a.queue ? b : a)));
   };
 
-  /** La prossima lettura della macchina sarà fuori scala. */
+  /** La pressa comincia a surriscaldarsi. Un guasto per volta. */
   sim.triggerAnomaly = () => {
-    spikes = 1;
-    nextTelemetry = Math.min(nextTelemetry, 0.15);
+    if (sim.incident) return;
+    sim.incident = { start: time };
+    sim.line.fault = true;
   };
 
   /* ---------- Un passo ---------- */
   sim.step = (dt) => {
     time += dt;
-    ['machineAlert', 'alert', 'job'].forEach((k) => (sim[k] = Math.max(0, sim[k] - dt)));
+    Object.keys(sim.pulse).forEach((k) => (sim.pulse[k] = Math.max(0, sim.pulse[k] - dt * 2.5)));
+    sim.line.step(dt);
+    stepTechnician(dt);
+    if (sim.thinking > 0) {
+      sim.thinking -= dt;
+      if (sim.thinking <= 0) {
+        events.llm += 1;
+        send(PATHS.llmToSql, store);
+      }
+    }
 
     nextRequest -= dt;
     if (nextRequest <= 0) {
@@ -184,7 +250,7 @@ export function createSimulation() {
     }
     nextTelemetry -= dt;
     if (nextTelemetry <= 0) {
-      nextTelemetry += 1 / telemetryRate(time);
+      nextTelemetry += 1 / (sim.line.status === 'run' ? telemetryRate(time) : IDLE_RATE);
       read();
     }
 
@@ -207,36 +273,29 @@ export function createSimulation() {
       w.pull = Math.max(w.pull - dt, 0); // un messaggio alla volta, non tutti nello stesso punto
       if (w.state === 'up' && sim.broker.length && !w.pull && w.queue + inFlight(PATHS.toWorker[i]) < PREFETCH) {
         w.pull = WORKER_TIME;
-        const value = sim.broker.shift();
+        const message = sim.broker.shift();
         send(
           PATHS.toWorker[i],
           () => {
             if (w.state !== 'up') {
-              sim.broker.unshift(value); // messaggio non confermato: resta in coda
+              sim.broker.unshift(message); // messaggio non confermato: resta in coda
               return;
             }
-            w.items.push(value);
+            w.items.push(message);
             w.queue += 1;
           },
-          kindOf(value)
+          kindOf(message)
         );
       }
       work(w, dt, WORKER_TIME, () => {
-        const value = w.items.shift();
-        send(
-          PATHS.fromWorker[i],
-          () => {
-            mark('sql');
-            send(PATHS.toAnalytics, () => analyse(value), kindOf(value));
-          },
-          kindOf(value)
-        );
+        const message = w.items.shift();
+        send(PATHS.fromWorker[i], () => deliver(message), kindOf(message));
       });
     });
 
     const arrived = [];
     sim.packets = sim.packets.filter((p) => {
-      p.d += SPEED * dt;
+      p.d += (p.kind === 'alert' ? SPEED * 1.25 : SPEED) * dt;
       if (p.d < p.path.length) return true;
       arrived.push(p);
       return false;
@@ -249,22 +308,27 @@ export function createSimulation() {
    * `of` il totale quando ha senso, `status` è ok | alert.
    */
   sim.stats = () => {
+    const { incident, line } = sim;
+    const open = incident && !incident.repaired;
+    const down = incident?.stop ? (incident.repaired ?? time) - incident.stop : 0;
     const active = sim.services.filter((s) => s.state === 'up').length;
     const workers = sim.workers.filter((w) => w.state === 'up').length;
     const queued = sim.waiting + sim.services.reduce((n, s) => n + s.queue, 0);
     const status = (bad) => (bad ? 'alert' : 'ok');
     return {
       web: { value: perSecond('web'), status: 'ok' },
-      mobile: { value: perSecond('mobile'), status: 'ok' },
+mobile: { value: perSecond('mobile'), status: status(open && incident.notified) },
       gateway: { value: queued, status: status(!active) },
       services: { value: active, of: Math.max(wanted, active), status: status(active < wanted) },
       kafka: { value: sim.broker.length, status: status(sim.broker.length > 8) },
       workers: { value: workers, of: sim.workers.length, status: status(workers < sim.workers.length) },
       sql: { value: perSecond('sql'), status: 'ok' },
       llm: { value: events.llm, status: 'ok' },
-      plc: { value: perSecond('plc'), status: status(sim.machineAlert) },
-      analytics: { value: sim.samples.at(-1)?.value ?? 0, status: status(sim.alert) },
-      erp: { value: sim.erp.records, jobs: sim.erp.jobs, status: status(sim.job) },
+      plc: { value: line.good, scrap: line.scrap, down, stopped: line.status !== 'run', status: status(open) },
+      analytics: { value: sim.samples.at(-1)?.value ?? 0, status: status(open && incident.detected) },
+      erp: { value: sim.erp.stock, down, closed: Boolean(incident?.repaired), status: status(open && incident.job) },
+      warehouse: { value: line.rack.filter(Boolean).length, status: 'ok' },
+      incident: incident && { ...incident, down },
     };
   };
 

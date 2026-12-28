@@ -4,6 +4,7 @@ import { EMAIL, LINKS } from '../i18n/translations.js';
 import { useMediaQuery } from '../hooks/useMediaQuery.js';
 import { MAX_RATE, MIN_RATE } from '../scene/simulation.js';
 import { NODES, isNarrow } from '../scene/layout.js';
+import { IncidentButton, IncidentSteps } from './Incident.jsx';
 import NodeTag from './NodeTag.jsx';
 
 const START_RATE = 3;
@@ -13,7 +14,7 @@ const START_RATE = 3;
  * scorrono, e la camera entra nel livello di cui si sta parlando.
  */
 export default function System() {
-  const { lang, t } = useLanguage();
+  const { t } = useLanguage();
   const h = t.hero;
   const dark = useMediaQuery('(prefers-color-scheme: dark)');
   const still = useMediaQuery('(prefers-reduced-motion: reduce)');
@@ -159,8 +160,8 @@ export default function System() {
                   <dd>{stats.services.value}</dd>
                 </div>
                 <div>
-                  <dt>{h.readings}</dt>
-                  <dd>{stats.plc.value.toLocaleString(lang, { maximumFractionDigits: 1 })}</dd>
+                  <dt>{h.pieces}</dt>
+                  <dd>{stats.plc.value}</dd>
                 </div>
                 <div>
                   <dt>{h.broker}</dt>
@@ -171,19 +172,19 @@ export default function System() {
                 <button type="button" onClick={() => scene.current.killBusiest()}>
                   {h.kill}
                 </button>
-                <button type="button" onClick={() => scene.current.triggerAnomaly()}>
-                  {h.anomaly}
-                </button>
+                <IncidentButton incident={stats.incident} onTrigger={() => scene.current.triggerAnomaly()} />
                 <button type="button" onClick={() => setPlaying((p) => !p)}>
                   {playing ? h.pause : h.play}
                 </button>
               </div>
-              <p>{h.note}</p>
+              <div className="below">
+                {stats.incident ? <IncidentSteps incident={stats.incident} /> : <p>{h.note}</p>}
+              </div>
             </div>
           )}
         </div>
 
-        {t.layers.map((layer) => (
+        {t.layers.map((layer, i) => (
           <div className="panel" key={layer.title}>
             <div className="card">
               <h2>{layer.title}</h2>
@@ -193,6 +194,13 @@ export default function System() {
                   <li key={tool}>{tool}</li>
                 ))}
               </ul>
+              {/* Il guasto si può provocare anche guardando la linea da vicino */}
+              {i === 0 && stats && (
+                <div className="below">
+                  <IncidentButton incident={stats.incident} onTrigger={() => scene.current.triggerAnomaly()} />
+                  <IncidentSteps incident={stats.incident} />
+                </div>
+              )}
             </div>
           </div>
         ))}

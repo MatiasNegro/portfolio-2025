@@ -68,9 +68,17 @@ export default function System() {
     };
   }, []);
 
-  useEffect(() => scene.current?.setTheme(dark ? 'dark' : 'light'), [dark]);
-  useEffect(() => scene.current?.setRate(rate), [rate]);
-  useEffect(() => scene.current?.setPlaying(playing), [playing]);
+  // Le graffe servono: un effetto non deve restituire nulla che non sia una
+  // funzione di pulizia, altrimenti React prova a eseguirlo e la pagina cade
+  useEffect(() => {
+    scene.current?.setTheme(dark ? 'dark' : 'light');
+  }, [dark]);
+  useEffect(() => {
+    scene.current?.setRate(rate);
+  }, [rate]);
+  useEffect(() => {
+    scene.current?.setPlaying(playing);
+  }, [playing]);
 
   return (
     <section className="system" ref={root}>

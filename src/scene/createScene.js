@@ -383,7 +383,9 @@ export function createScene({ canvas, labels, onStats, theme, running }) {
 
   return {
     setTheme,
-    setRate: (rate) => (sim.rate = rate),
+    setRate: (rate) => {
+      sim.rate = rate;
+    },
     setShot: (value) => {
       shot = Math.min(Math.max(value, 0), SHOTS.length - 1);
       if (!running) eased = shot; // movimento ridotto: niente carrellate

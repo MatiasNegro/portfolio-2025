@@ -1,0 +1,41 @@
+import { createContext, useContext, useLayoutEffect, useState } from 'react';
+import { useMediaQuery } from './useMediaQuery.js';
+
+const STORAGE_KEY = 'mn-portfolio-theme'; // letta anche da index.html, prima del primo disegno
+
+const ThemeContext = createContext(null);
+
+function getStoredTheme() {
+  try {
+    const stored = localStorage.getItem(STORAGE_KEY);
+    return stored === 'light' || stored === 'dark' ? stored : null;
+  } catch {
+    return null; // localStorage non disponibile
+  }
+}
+
+/** Finché non si sceglie, il tema segue il dispositivo; poi vale la scelta. */
+export function ThemeProvider({ children }) {
+  const [chosen, setChosen] = useState(getStoredTheme);
+  const system = useMediaQuery('(prefers-color-scheme: dark)') ? 'dark' : 'light';
+  const theme = chosen ?? system;
+
+  useLayoutEffect(() => {
+    document.documentElement.dataset.theme = theme;
+    document.querySelector('meta[name="theme-color"]')?.setAttribute('content', theme === 'dark' ? '#0f1317' : '#f3f5f6');
+  }, [theme]);
+
+  const toggleTheme = () => {
+    const next = theme === 'dark' ? 'light' : 'dark';
+    setChosen(next);
+    try {
+      localStorage.setItem(STORAGE_KEY, next);
+    } catch {
+      /* localStorage non disponibile */
+    }
+  };
+
+  return <ThemeContext.Provider value={{ theme, toggleTheme }}>{children}</ThemeContext.Provider>;
+}
+
+export const useTheme = () => useContext(ThemeContext);

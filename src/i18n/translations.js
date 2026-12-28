@@ -35,6 +35,8 @@ export const translations = {
   it: {
     title: 'Matias Negro — Software Engineer & Full Stack Developer',
     skip: 'Vai al contenuto',
+    settings: 'Lingua e tema',
+    theme: { light: 'Passa al tema scuro', dark: 'Passa al tema chiaro' },
     navAria: 'Sezioni del sito',
     nav: [
       { id: 'esperienza', label: 'Esperienza' },
@@ -199,6 +201,8 @@ export const translations = {
   en: {
     title: 'Matias Negro — Software Engineer & Full Stack Developer',
     skip: 'Skip to content',
+    settings: 'Language and theme',
+    theme: { light: 'Switch to dark theme', dark: 'Switch to light theme' },
     navAria: 'Site sections',
     nav: [
       { id: 'esperienza', label: 'Experience' },
@@ -363,6 +367,8 @@ export const translations = {
   es: {
     title: 'Matias Negro — Ingeniero de Software y Desarrollador Full Stack',
     skip: 'Ir al contenido',
+    settings: 'Idioma y tema',
+    theme: { light: 'Cambiar al tema oscuro', dark: 'Cambiar al tema claro' },
     navAria: 'Secciones del sitio',
     nav: [
       { id: 'esperienza', label: 'Experiencia' },

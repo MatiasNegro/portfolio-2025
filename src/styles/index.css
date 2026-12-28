@@ -22,6 +22,15 @@
   --ease: cubic-bezier(0.2, 0.8, 0.3, 1);
 }
 
+/* Scelta esplicita del tema; senza, decide il dispositivo */
+:root[data-theme='light'] {
+  color-scheme: light;
+}
+
+:root[data-theme='dark'] {
+  color-scheme: dark;
+}
+
 /* ---------- Base ---------- */
 *,
 *::before,
@@ -201,6 +210,22 @@ button {
 .langs button[aria-pressed='true'] {
   color: var(--ink);
   font-weight: 700;
+}
+
+.langs .theme {
+  display: grid;
+  place-items: center;
+  margin-left: 6px;
+  color: var(--ink);
+}
+
+.theme svg {
+  width: 21px;
+  fill: none;
+  stroke: currentColor;
+  stroke-width: 1.6;
+  stroke-linecap: round;
+  stroke-linejoin: round;
 }
 
 .skip {

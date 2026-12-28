@@ -8,8 +8,14 @@
       name="description"
       content="Matias Negro, Software Engineer & Full Stack Developer. Esperienza, formazione, competenze e progetti."
     />
-    <meta name="theme-color" media="(prefers-color-scheme: light)" content="#f3f5f6" />
-    <meta name="theme-color" media="(prefers-color-scheme: dark)" content="#0f1317" />
+    <meta name="theme-color" content="#f3f5f6" />
+    <script>
+      // Applica il tema scelto prima del primo disegno, per evitare lampi
+      try {
+        const theme = localStorage.getItem('mn-portfolio-theme');
+        if (theme === 'light' || theme === 'dark') document.documentElement.dataset.theme = theme;
+      } catch {}
+    </script>
     <title>Matias Negro — Software Engineer & Full Stack Developer</title>
     <link rel="preload" href="/fonts/geist.woff2" as="font" type="font/woff2" crossorigin />
   </head>

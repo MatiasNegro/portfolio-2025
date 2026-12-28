@@ -1,4 +1,5 @@
 import { useEffect, useRef, useState } from 'react';
+import { useTheme } from '../hooks/ThemeContext.jsx';
 import { useLanguage } from '../i18n/LanguageContext.jsx';
 import { EMAIL, LINKS } from '../i18n/translations.js';
 import { useMediaQuery } from '../hooks/useMediaQuery.js';
@@ -16,7 +17,7 @@ const START_RATE = 3;
 export default function System() {
   const { t } = useLanguage();
   const h = t.hero;
-  const dark = useMediaQuery('(prefers-color-scheme: dark)');
+  const { theme } = useTheme();
   const still = useMediaQuery('(prefers-reduced-motion: reduce)');
 
   const root = useRef(null);
@@ -40,7 +41,7 @@ export default function System() {
   };
 
   const latest = useRef({});
-  latest.current = { dark, rate, playing };
+  latest.current = { theme, rate, playing };
 
   useEffect(() => {
     let cancelled = false;
@@ -60,7 +61,7 @@ export default function System() {
         scene.current = createScene({
           canvas: canvas.current,
           labels: labels.current,
-          theme: latest.current.dark ? 'dark' : 'light',
+          theme: latest.current.theme,
           running: latest.current.playing,
           onStats: setStats,
           freeBox,
@@ -92,8 +93,8 @@ export default function System() {
   // Le graffe servono: un effetto non deve restituire nulla che non sia una
   // funzione di pulizia, altrimenti React prova a eseguirlo e la pagina cade
   useEffect(() => {
-    scene.current?.setTheme(dark ? 'dark' : 'light');
-  }, [dark]);
+    scene.current?.setTheme(theme);
+  }, [theme]);
   useEffect(() => {
     scene.current?.setRate(rate);
   }, [rate]);

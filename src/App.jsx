@@ -1,3 +1,4 @@
+import { ThemeProvider } from './hooks/ThemeContext.jsx';
 import { LanguageProvider } from './i18n/LanguageContext.jsx';
 import TopBar from './components/TopBar.jsx';
 import System from './components/System.jsx';
@@ -9,16 +10,18 @@ import Footer from './components/Footer.jsx';
 
 export default function App() {
   return (
-    <LanguageProvider>
-      <TopBar />
-      <main id="contenuto">
-        <System />
-        <Experience />
-        <Education />
-        <Projects />
-        <Contact />
-      </main>
-      <Footer />
-    </LanguageProvider>
+    <ThemeProvider>
+      <LanguageProvider>
+        <TopBar />
+        <main id="contenuto">
+          <System />
+          <Experience />
+          <Education />
+          <Projects />
+          <Contact />
+        </main>
+        <Footer />
+      </LanguageProvider>
+    </ThemeProvider>
   );
 }

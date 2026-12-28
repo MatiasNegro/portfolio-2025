@@ -41,7 +41,8 @@ export default function System() {
 
   const [stats, setStats] = useState(null); // null finché il modello non è pronto
   const [rate, setRate] = useState(START_RATE);
-  const [playing, setPlaying] = useState(!still);
+  const [wanted, setPlaying] = useState(null); // null finché non si tocca il pulsante
+  const playing = wanted ?? !still;
   /** Fascia libera per il modello: sopra al testo se è stretto, a fianco se è largo. */
   const freeBox = ({ w, h: height }) => {
     const bar = document.querySelector('.topbar').offsetHeight;
@@ -188,7 +189,7 @@ export default function System() {
                   {h.kill}
                 </button>
                 <IncidentButton incident={stats.incident} onTrigger={() => scene.current.triggerAnomaly()} />
-                <button type="button" onClick={() => setPlaying((p) => !p)}>
+                <button type="button" onClick={() => setPlaying(!playing)}>
                   {playing ? h.pause : h.play}
                 </button>
               </div>
@@ -200,7 +201,7 @@ export default function System() {
         </div>
 
         {t.layers.map((layer, i) => (
-          <div className="panel" key={layer.title}>
+          <div className="panel" key={i}>
             <div className="card">
               <h2>{layer.title}</h2>
               <p className="lead">{layer.text}</p>

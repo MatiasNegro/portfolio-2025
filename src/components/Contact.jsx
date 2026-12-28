@@ -57,6 +57,10 @@ export default function Contact() {
                 </dd>
               </div>
             ))}
+            <div>
+              <dt>{c.area[0]}</dt>
+              <dd>{c.area[1]}</dd>
+            </div>
           </dl>
         </div>
 

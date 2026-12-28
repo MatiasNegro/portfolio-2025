@@ -1,0 +1,4 @@
+# Il CV resta scaricabile dal sito, ma non compare nei risultati di ricerca:
+# contiene indirizzo di casa e telefono
+/CV_EN.pdf
+  X-Robots-Tag: noindex

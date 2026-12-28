@@ -16,14 +16,19 @@ function getStoredTheme() {
 
 /** Finché non si sceglie, il tema segue il dispositivo; poi vale la scelta. */
 export function ThemeProvider({ children }) {
-  const [chosen, setChosen] = useState(getStoredTheme);
+  // undefined finché non si è letta la scelta: l'HTML già pronto non la conosce,
+  // e intanto vale il tema messo da index.html
+  const [chosen, setChosen] = useState(undefined);
   const system = useMediaQuery('(prefers-color-scheme: dark)') ? 'dark' : 'light';
   const theme = chosen ?? system;
 
+  useLayoutEffect(() => setChosen(getStoredTheme()), []);
+
   useLayoutEffect(() => {
+    if (chosen === undefined) return;
     document.documentElement.dataset.theme = theme;
     document.querySelector('meta[name="theme-color"]')?.setAttribute('content', theme === 'dark' ? '#0f1317' : '#f3f5f6');
-  }, [theme]);
+  }, [theme, chosen]);
 
   const toggleTheme = () => {
     const next = theme === 'dark' ? 'light' : 'dark';

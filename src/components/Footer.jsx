@@ -5,7 +5,7 @@ export default function Footer() {
   return (
     <footer className="footer band">
       <div className="wrap">
-        <span>Matias Negro © {new Date().getFullYear()}</span>
+        <span>© Matias Negro</span>
         <a href="#top">{t.toTop}</a>
       </div>
     </footer>

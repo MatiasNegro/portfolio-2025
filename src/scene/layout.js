@@ -96,6 +96,7 @@ export const SHOTS = [
   { target: [1.7, 0.8, -7.6], half: 4.9, turn: 6, labels: ['analytics', 'sql', 'workers', 'kafka'] },
   { target: [-4.2, 0.9, -9.2], half: 4.6, turn: -6, labels: ['erp', 'analytics', 'sql'] },
   { target: [-0.4, 0.7, 1], half: 5, turn: 6, labels: ['services', 'gateway'] },
+  { target: [0.7, 0.7, -0.9], half: 6.2, turn: -4, labels: ['services', 'sql', 'kafka', 'workers'] },
   { target: [-0.5, 0.6, 7], half: 4.4, turn: -10, labels: ['web', 'mobile', 'gateway'] },
   { target: [-4.8, 0.7, 0.2], half: 4.8, turn: 8, labels: ['llm', 'services'] },
 ];

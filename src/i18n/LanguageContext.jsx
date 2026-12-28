@@ -1,37 +1,49 @@
 import { createContext, useContext, useEffect, useState } from 'react';
-import { translations } from './translations.js';
+import { LANGUAGES, translations } from './translations.js';
 
-const STORAGE_KEY = 'mn-portfolio-lang';
+const STORAGE_KEY = 'mn-portfolio-lang'; // letta anche da index.html, vedi sotto
 
 const LanguageContext = createContext(null);
 
-function getInitialLanguage() {
-  try {
-    const stored = localStorage.getItem(STORAGE_KEY);
-    if (stored && translations[stored]) return stored;
-  } catch {
-    /* localStorage non disponibile */
-  }
-  const nav = navigator.language?.slice(0, 2);
-  return translations[nav] ? nav : 'it';
-}
+const fromPath = () => LANGUAGES.find((l) => l.path !== '/' && `${location.pathname}/`.startsWith(l.path))?.code ?? 'it';
 
-export function LanguageProvider({ children }) {
-  const [lang, setLang] = useState(getInitialLanguage);
+/**
+ * La lingua la decide l'indirizzo, mai il browser: Google naviga in inglese e
+ * su ogni pagina deve trovare la lingua che quella pagina dichiara. A chi torna
+ * sulla home, index.html riapre la lingua scelta l'ultima volta.
+ */
+export function LanguageProvider({ children, initial }) {
+  const [lang, setCurrent] = useState(() => initial ?? fromPath());
+  const [native, setNative] = useState(null); // lingua del browser, se il sito ce l'ha
 
   useEffect(() => {
-    try {
-      localStorage.setItem(STORAGE_KEY, lang);
-    } catch {
-      /* localStorage non disponibile */
-    }
+    const code = navigator.language?.slice(0, 2);
+    if (translations[code]) setNative(code);
+    const onBack = () => setCurrent(fromPath());
+    window.addEventListener('popstate', onBack);
+    return () => window.removeEventListener('popstate', onBack);
+  }, []);
+
+  useEffect(() => {
     document.documentElement.lang = lang;
     document.title = translations[lang].title;
   }, [lang]);
 
-  const value = { lang, setLang, t: translations[lang] };
+  /** Cambia lingua e indirizzo senza ricaricare: il modello 3D continua a girare. */
+  const setLang = (code) => {
+    if (code === lang) return;
+    try {
+      localStorage.setItem(STORAGE_KEY, code);
+    } catch {
+      /* localStorage non disponibile */
+    }
+    history.pushState(null, '', LANGUAGES.find((l) => l.code === code).path);
+    setCurrent(code);
+  };
 
-  return <LanguageContext.Provider value={value}>{children}</LanguageContext.Provider>;
+  return (
+    <LanguageContext.Provider value={{ lang, setLang, native, t: translations[lang] }}>{children}</LanguageContext.Provider>
+  );
 }
 
 export function useLanguage() {

@@ -8,10 +8,11 @@ import Projects from './components/Projects.jsx';
 import Contact from './components/Contact.jsx';
 import Footer from './components/Footer.jsx';
 
-export default function App() {
+/** `lang` serve solo a chi genera l'HTML: nel browser la dice l'indirizzo. */
+export default function App({ lang }) {
   return (
     <ThemeProvider>
-      <LanguageProvider>
+      <LanguageProvider initial={lang}>
         <TopBar />
         <main id="contenuto">
           <System />

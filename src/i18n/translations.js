@@ -1,7 +1,9 @@
+/* Ogni lingua ha il suo indirizzo: così Google le trova tutte e tre.
+   `invite` compare a chi ha il browser in quella lingua ma è su un'altra. */
 export const LANGUAGES = [
-  { code: 'it', label: 'IT' },
-  { code: 'en', label: 'EN' },
-  { code: 'es', label: 'ES' },
+  { code: 'it', label: 'IT', path: '/', invite: 'Leggi in italiano' },
+  { code: 'en', label: 'EN', path: '/en/', invite: 'Read in English' },
+  { code: 'es', label: 'ES', path: '/es/', invite: 'Leer en español' },
 ];
 
 /* ---------- Dati comuni a tutte le lingue ---------- */
@@ -18,10 +20,11 @@ export const LINKS = {
 const TOOLS = [
   ['Modbus TCP', 'Snap7', 'NI-DAQmx (Python/C)', 'C', 'C++'],
   ['Python', 'Pandas', 'MATLAB', 'Kafka', 'SQL'],
-  ['ERP', 'CRM', '.NET', 'C#', 'Razor Pages', 'SQL'],
-  ['Symfony', 'PHP', 'Java', 'Go', 'Docker', 'Git'],
+  ['eSolver', 'Odoo', 'CRM', 'MES', 'SQL Server', 'C#', '.NET', 'Razor Pages'],
+  ['Symfony', 'PHP', 'Python', 'Java', 'Rust', 'Go', 'PostgreSQL', 'MySQL / MariaDB'],
+  ['Linux', 'Bash', 'Zsh', 'PowerShell', 'Docker Compose', 'CI/CD', 'Azure', 'Azure DevOps', 'Cloudflare', 'Git'],
   ['React', 'Flutter', 'Dart', 'JavaScript', 'SignalR'],
-  ['LLM Integration', 'Mistral (LLM)', 'AI Agents', 'Prompt Engineering', 'Chatbot Development'],
+  ['AI Agents', 'RAG', 'Chatbot', 'LLM Integration', 'Local LLMs', 'Mistral', 'Prompt Engineering'],
 ];
 
 /** Un decimale, con il separatore della lingua. */
@@ -33,7 +36,9 @@ const es = one('es');
 export const translations = {
   /* ============================================================ ITALIANO */
   it: {
-    title: 'Matias Negro — Software Engineer & Full Stack Developer',
+    title: 'Matias Negro, Software Engineer: ERP, dati industriali e web',
+    description:
+      'Software engineer tra Monza, Milano, Como e Bergamo. Integrazioni con eSolver e Odoo, acquisizione dati da PLC, applicazioni web e mobile, AI.',
     skip: 'Vai al contenuto',
     settings: 'Lingua e tema',
     theme: { light: 'Passa al tema scuro', dark: 'Passa al tema chiaro' },
@@ -93,12 +98,12 @@ export const translations = {
       },
       {
         title: 'Analisi dei dati',
-        text: 'Le letture diventano andamenti, medie e anomalie: quello che serve per capire cosa succede in reparto.',
+        text: 'Le letture diventano dashboard, andamenti e anomalie: quello che serve per capire cosa succede in reparto.',
         tools: TOOLS[1],
       },
       {
         title: 'ERP e sistemi informativi',
-        text: 'Ordini, produzione e magazzino nello stesso flusso, con dati coerenti tra il gestionale e il reparto.',
+        text: 'Integrazioni, moduli e query su ERP come eSolver e Odoo, e gestionali su misura: ordini, produzione e magazzino con gli stessi dati in ufficio e in reparto.',
         tools: TOOLS[2],
       },
       {
@@ -107,14 +112,19 @@ export const translations = {
         tools: TOOLS[3],
       },
       {
-        title: 'Interfacce',
-        text: 'Portali web e app mobile: quello che le persone usano ogni giorno, aggiornato in tempo reale.',
+        title: 'Infrastruttura',
+        text: 'Server Linux e Windows, reti, container e cloud, con rilasci automatici e script per le operazioni ripetitive.',
         tools: TOOLS[4],
       },
       {
-        title: 'AI e automazione',
-        text: 'Modelli linguistici collegati ai processi: agenti, chatbot, integrazioni.',
+        title: 'Interfacce',
+        text: 'Portali web e app mobile: quello che le persone usano ogni giorno, aggiornato in tempo reale.',
         tools: TOOLS[5],
+      },
+      {
+        title: 'AI e automazione',
+        text: 'Chatbot aziendali, ricerca sui documenti e agenti collegati ai processi, anche con modelli in locale.',
+        tools: TOOLS[6],
       },
     ],
     experience: {
@@ -183,6 +193,7 @@ export const translations = {
     contact: {
       title: 'Contatti',
       tag: 'Rispondo entro pochi giorni.',
+      area: ['Zona', 'Monza e Brianza, Milano, Como, Bergamo e da remoto'],
       cv: 'Scarica il PDF',
       form: {
         name: 'Nome e cognome',
@@ -199,7 +210,9 @@ export const translations = {
 
   /* ============================================================ ENGLISH */
   en: {
-    title: 'Matias Negro — Software Engineer & Full Stack Developer',
+    title: 'Matias Negro, Software Engineer: ERP, industrial data and web',
+    description:
+      'Software engineer near Milan, Italy, and remote. eSolver and Odoo ERP integrations, PLC data acquisition, web and mobile applications, AI.',
     skip: 'Skip to content',
     settings: 'Language and theme',
     theme: { light: 'Switch to dark theme', dark: 'Switch to light theme' },
@@ -259,12 +272,12 @@ export const translations = {
       },
       {
         title: 'Data analysis',
-        text: 'Readings become trends, averages and anomalies: what you need to understand what is happening on the floor.',
+        text: 'Readings become dashboards, trends and anomalies: what you need to understand what is happening on the floor.',
         tools: TOOLS[1],
       },
       {
         title: 'ERP and information systems',
-        text: 'Orders, production and warehouse in a single flow, with data that agrees between the office and the floor.',
+        text: 'Integrations, modules and queries on ERPs such as eSolver and Odoo, plus custom management software: orders, production and warehouse with the same data in the office and on the floor.',
         tools: TOOLS[2],
       },
       {
@@ -273,14 +286,19 @@ export const translations = {
         tools: TOOLS[3],
       },
       {
-        title: 'Interfaces',
-        text: 'Web portals and mobile apps: what people use every day, updated in real time.',
+        title: 'Infrastructure',
+        text: 'Linux and Windows servers, networks, containers and cloud, with automated releases and scripts for repetitive work.',
         tools: TOOLS[4],
       },
       {
-        title: 'AI and automation',
-        text: 'Language models connected to real processes: agents, chatbots, integrations.',
+        title: 'Interfaces',
+        text: 'Web portals and mobile apps: what people use every day, updated in real time.',
         tools: TOOLS[5],
+      },
+      {
+        title: 'AI and automation',
+        text: 'Business chatbots, document search and agents connected to real processes, also with models running locally.',
+        tools: TOOLS[6],
       },
     ],
     experience: {
@@ -349,6 +367,7 @@ export const translations = {
     contact: {
       title: 'Contact',
       tag: 'I reply within a few days.',
+      area: ['Area', 'Monza, Milan, Como, Bergamo (Italy) and remote'],
       cv: 'Download the PDF',
       form: {
         name: 'Full name',
@@ -365,7 +384,9 @@ export const translations = {
 
   /* ============================================================ ESPAÑOL */
   es: {
-    title: 'Matias Negro — Ingeniero de Software y Desarrollador Full Stack',
+    title: 'Matias Negro, ingeniero de software: ERP, datos industriales y web',
+    description:
+      'Ingeniero de software cerca de Milán y en remoto. Integraciones con eSolver y Odoo, adquisición de datos desde PLC, aplicaciones web y móviles, IA.',
     skip: 'Ir al contenido',
     settings: 'Idioma y tema',
     theme: { light: 'Cambiar al tema oscuro', dark: 'Cambiar al tema claro' },
@@ -425,12 +446,12 @@ export const translations = {
       },
       {
         title: 'Análisis de datos',
-        text: 'Las lecturas se convierten en tendencias, medias y anomalías: lo necesario para entender qué ocurre en planta.',
+        text: 'Las lecturas se convierten en dashboards, tendencias y anomalías: lo necesario para entender qué ocurre en planta.',
         tools: TOOLS[1],
       },
       {
         title: 'ERP y sistemas de información',
-        text: 'Pedidos, producción y almacén en un mismo flujo, con datos coherentes entre la gestión y la planta.',
+        text: 'Integraciones, módulos y consultas en ERP como eSolver y Odoo, y software de gestión a medida: pedidos, producción y almacén con los mismos datos en la oficina y en la planta.',
         tools: TOOLS[2],
       },
       {
@@ -439,14 +460,19 @@ export const translations = {
         tools: TOOLS[3],
       },
       {
-        title: 'Interfaces',
-        text: 'Portales web y apps móviles: lo que las personas usan cada día, actualizado en tiempo real.',
+        title: 'Infraestructura',
+        text: 'Servidores Linux y Windows, redes, contenedores y cloud, con despliegues automáticos y scripts para las tareas repetitivas.',
         tools: TOOLS[4],
       },
       {
-        title: 'IA y automatización',
-        text: 'Modelos de lenguaje conectados a los procesos: agentes, chatbots, integraciones.',
+        title: 'Interfaces',
+        text: 'Portales web y apps móviles: lo que las personas usan cada día, actualizado en tiempo real.',
         tools: TOOLS[5],
+      },
+      {
+        title: 'IA y automatización',
+        text: 'Chatbots de empresa, búsqueda en documentos y agentes conectados a los procesos, también con modelos en local.',
+        tools: TOOLS[6],
       },
     ],
     experience: {
@@ -515,6 +541,7 @@ export const translations = {
     contact: {
       title: 'Contacto',
       tag: 'Respondo en pocos días.',
+      area: ['Zona', 'Monza, Milán, Como, Bérgamo (Italia) y en remoto'],
       cv: 'Descargar el PDF',
       form: {
         name: 'Nombre y apellido',

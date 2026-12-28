@@ -4,7 +4,7 @@ import { LANGUAGES } from '../i18n/translations.js';
 import Logo from './Logo.jsx';
 
 export default function TopBar() {
-  const { lang, setLang, t } = useLanguage();
+  const { lang, setLang, native, t } = useLanguage();
   const { theme, toggleTheme } = useTheme();
 
   // Niente id="top" qui: la barra è sempre in vista e il link #top non farebbe
@@ -27,9 +27,23 @@ export default function TopBar() {
         </nav>
         <div className="langs" role="group" aria-label={t.settings}>
           {LANGUAGES.map((l) => (
-            <button key={l.code} type="button" aria-pressed={l.code === lang} onClick={() => setLang(l.code)}>
-              {l.label}
-            </button>
+            <a
+              key={l.code}
+              href={l.path}
+              hrefLang={l.code}
+              lang={l.code}
+              aria-label={`${l.label}: ${l.invite}`}
+              aria-current={l.code === lang ? 'true' : undefined}
+              onClick={(e) => {
+                if (e.metaKey || e.ctrlKey || e.shiftKey) return; // nuova scheda
+                e.preventDefault();
+                setLang(l.code);
+              }}
+            >
+              <span className="code">{l.label}</span>
+              {/* Chi ha il browser in un'altra lingua lo legge per esteso */}
+              {l.code === native && l.code !== lang && <span className="invite">{l.invite}</span>}
+            </a>
           ))}
           <button type="button" className="theme" aria-label={t.theme[theme]} title={t.theme[theme]} onClick={toggleTheme}>
             <svg viewBox="0 0 20 20" aria-hidden="true">

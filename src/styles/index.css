@@ -197,7 +197,8 @@ button {
   display: flex;
 }
 
-.langs button {
+.langs button,
+.langs a {
   min-width: 38px;
   min-height: 44px;
   padding: 0;
@@ -207,7 +208,43 @@ button {
   font-size: 15px;
 }
 
-.langs button[aria-pressed='true'] {
+.langs a {
+  display: grid;
+  place-items: center;
+  text-decoration: none;
+}
+
+/* Chi ha il browser in un'altra lingua la vede scritta per esteso, o solo
+   sottolineata dove non c'è spazio */
+.langs .invite {
+  display: none;
+}
+
+.langs .code:has(+ .invite) {
+  color: var(--ink);
+  text-decoration: underline 1px;
+  text-underline-offset: 0.25em;
+}
+
+@media (min-width: 900px) {
+  .langs .code:has(+ .invite) {
+    display: none;
+  }
+
+  .langs .invite {
+    display: block;
+    padding-inline: 8px;
+    color: var(--ink);
+    text-decoration: underline 1px;
+    text-underline-offset: 0.25em;
+  }
+}
+
+.langs a:hover {
+  color: var(--ink);
+}
+
+.langs a[aria-current] {
   color: var(--ink);
   font-weight: 700;
 }

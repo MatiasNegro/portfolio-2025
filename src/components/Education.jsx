@@ -20,8 +20,8 @@ export default function Education() {
           <p>{e.bio}</p>
         </div>
         <ol className="rows">
-          {e.items.map((item) => (
-            <li key={item.title}>
+          {e.items.map((item, i) => (
+            <li key={i}>
               <p className="period">{item.period}</p>
               <div>
                 <h3>{item.title}</h3>

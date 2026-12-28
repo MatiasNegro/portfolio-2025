@@ -1,0 +1,73 @@
+/**
+ * Pianta del sistema: dove stanno i nodi e su quali tracciati viaggiano i
+ * messaggi. Coordinate [x, z] sul piano; l'asse y è l'altezza.
+ */
+export const NODES = {
+  web: { at: [-2.4, 8], top: 1.9 },
+  mobile: { at: [1.4, 8], top: 1.9 },
+  gateway: { at: [-0.5, 5], top: 0.9 },
+  services: { at: [-0.5, 0.5], top: 2.6 },
+  llm: { at: [-7, 0.5], top: 2.2 },
+  sql: { at: [-0.5, -5.5], top: 2.2 },
+  kafka: { at: [7.5, -2.45], top: 1.1 },
+  workers: { at: [4.3, -6.7], top: 1.9 },
+  plc: { at: [7.5, 5], top: 2.7 },
+};
+
+export const SERVICE_SLOTS = [1.6, -0.6].flatMap((z) => [-3, -0.5, 2].map((x) => [x, z]));
+export const WORKER_SLOTS = [
+  [4.3, -4.3],
+  [4.3, -6.7],
+];
+
+const polyline = (points) => {
+  const at = [0];
+  for (let i = 1; i < points.length; i += 1) {
+    const [ax, az] = points[i - 1];
+    const [bx, bz] = points[i];
+    at.push(at[i - 1] + Math.abs(ax - bx) + Math.abs(az - bz));
+  }
+  return { points, at, length: at.at(-1) };
+};
+
+export const reversed = (path) => polyline([...path.points].reverse());
+
+/** Punto a distanza d dall'inizio del tracciato. */
+export function pointAt({ points, at, length }, d) {
+  const s = Math.min(Math.max(d, 0), length);
+  let i = 1;
+  while (i < at.length - 1 && at[i] < s) i += 1;
+  const k = (s - at[i - 1]) / (at[i] - at[i - 1] || 1);
+  const [ax, az] = points[i - 1];
+  const [bx, bz] = points[i];
+  return [ax + (bx - ax) * k, az + (bz - az) * k];
+}
+
+export const PATHS = {
+  web: polyline([[-2.4, 7.8], [-2.4, 6.4], [-0.5, 6.4], [-0.5, 5.5]]),
+  mobile: polyline([[1.4, 7.8], [1.4, 6.4], [-0.5, 6.4], [-0.5, 5.5]]),
+  toService: SERVICE_SLOTS.map(([x, z]) =>
+    polyline([[-0.5, 4.5], [-0.5, 3.3], [x - 1.25, 3.3], [x - 1.25, z], [x - 0.7, z]])
+  ),
+  toSql: SERVICE_SLOTS.map(([x, z]) =>
+    polyline([[x + 0.7, z], [x + 1.25, z], [x + 1.25, -2.7], [-0.5, -2.7], [-0.5, -4.2]])
+  ),
+  toLlm: SERVICE_SLOTS.map(([x, z]) => polyline([[x - 0.7, z], [x - 1.25, z], [x - 1.25, 0.5], [-6, 0.5]])),
+  llmToSql: polyline([[-7, -0.5], [-7, -5.5], [-1.8, -5.5]]),
+  telemetry: polyline([[7.5, 3.6], [7.5, -0.1]]),
+  toWorker: WORKER_SLOTS.map(([x, z]) => polyline([[7.5, -4.9], [7.5, -5.5], [6.1, -5.5], [6.1, z], [x + 0.65, z]])),
+  fromWorker: WORKER_SLOTS.map(([x, z]) => polyline([[x - 0.65, z], [2.6, z], [2.6, -5.5], [0.8, -5.5]])),
+};
+
+/**
+ * Inquadrature: una per l'apertura e una per ciascun livello raccontato.
+ * `half` è la metà dell'altezza visibile, `turn` la rotazione in gradi.
+ */
+export const SHOTS = [
+  { target: [0.4, 0.4, 0.2], half: 9.6, turn: 0, labels: Object.keys(NODES) },
+  { target: [-0.5, 0.6, 7], half: 4.4, turn: -10, labels: ['web', 'mobile', 'gateway'] },
+  { target: [-0.4, 0.7, 1], half: 5, turn: 6, labels: ['services', 'gateway'] },
+  { target: [3.6, 0.5, -4.6], half: 5.2, turn: 12, labels: ['kafka', 'workers', 'sql'] },
+  { target: [7.4, 0.8, 3], half: 4.4, turn: -8, labels: ['plc', 'kafka'] },
+  { target: [-4.8, 0.7, 0.2], half: 4.8, turn: 8, labels: ['llm', 'services'] },
+];

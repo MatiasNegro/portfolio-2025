@@ -1,169 +1,115 @@
-import { useId, useState } from 'react';
 import { useLanguage } from '../i18n/LanguageContext.jsx';
 
-function Project({ id, children }) {
-  const { t } = useLanguage();
-  const p = t.projects[id];
+/**
+ * Ogni progetto è un piccolo sistema: uno schema con i suoi componenti reali.
+ * Nodi [x, y, larghezza, etichetta] su una tela 360×230, alti 44.
+ */
+const H = 44;
+
+function Diagram({ nodes, flows, frames = [] }) {
   return (
-    <article className={`project band ${id}`}>
-      <div className="wrap">
-        <div className="about">
-          <h3>{p.name}</h3>
-          <p className="type">{p.type}</p>
-          <p>{p.text}</p>
-          <p className="tech">{p.tech}</p>
-        </div>
-        <div className="demo">
-          {children}
-          <p className="note">{p.note}</p>
-        </div>
-      </div>
-    </article>
+    <svg className="diagram" viewBox="0 0 360 230" aria-hidden="true">
+      {frames.map(([x, y, w, h, label]) => (
+        <g key={label}>
+          <rect className="frame" x={x} y={y} width={w} height={h} rx="6" />
+          <text className="frame-label" x={x + 10} y={y + 19}>
+            {label}
+          </text>
+        </g>
+      ))}
+      {flows.map((d) => (
+        <g key={d}>
+          <path className="wire" d={d} />
+          <path className="flow" d={d} pathLength="100" />
+        </g>
+      ))}
+      {nodes.map(([x, y, w, label, strong]) => (
+        <g key={label} className={strong ? 'strong' : undefined}>
+          <rect className="box" x={x} y={y} width={w} height={H} rx="4" />
+          <text x={x + w / 2} y={y + H / 2 + 5} textAnchor="middle">
+            {label}
+          </text>
+        </g>
+      ))}
+    </svg>
   );
 }
 
-function Slider({ label, value, shown, ...props }) {
-  const id = useId();
+function Stacks({ labels: l }) {
   return (
-    <div className="slider">
-      <label htmlFor={id}>
-        {label} <output htmlFor={id}>{shown ?? value}</output>
-      </label>
-      <input id={id} type="range" value={value} {...props} />
+    <div className="stacks" aria-hidden="true">
+      <div>
+        <b>{l.vm}</b>
+        <i className="app">{l.app}</i>
+        <i>{l.libs}</i>
+        <i>{l.users}</i>
+        <i>{l.kernel}</i>
+        <i className="base">Hypervisor</i>
+      </div>
+      <div>
+        <b>Unikernel</b>
+        <i className="app threads">
+          {l.app}
+          <s />
+          <s />
+          <s />
+          <s />
+        </i>
+        <i>Nanos</i>
+        <i className="base">Hypervisor</i>
+      </div>
     </div>
-  );
-}
-
-/* ---------- Nanos: lo stesso lavoro diviso su più thread ---------- */
-const UNITS = Array.from({ length: 24 }, (_, i) => i);
-const MAX_THREADS = 8;
-
-function Nanos() {
-  const { t } = useLanguage();
-  const p = t.projects.nanos;
-  const [threads, setThreads] = useState(3);
-
-  return (
-    <Project id="nanos">
-      <div className="threads" aria-hidden="true">
-        {UNITS.slice(0, MAX_THREADS).map((l) => (
-          <s key={l} className={l < threads ? 'on' : undefined} style={{ '--lane': l }} />
-        ))}
-        {UNITS.map((u) => (
-          <i key={u} style={{ '--lane': u % threads, '--col': Math.floor(u / threads), '--i': u }} />
-        ))}
-      </div>
-      <Slider
-        label={p.control}
-        min="1"
-        max={MAX_THREADS}
-        value={threads}
-        onChange={(e) => setThreads(Number(e.target.value))}
-      />
-      <p className="result" aria-live="polite">
-        {p.result(threads, Math.ceil(UNITS.length / threads))}
-      </p>
-    </Project>
-  );
-}
-
-/* ---------- Steam: soglia di prezzo e notifiche ---------- */
-const PRICES = [60, 60, 60, 45, 45, 60, 60, 60, 30, 30, 60, 60, 40, 40, 40, 24, 40, 40, 40, 20, 20, 40, 15, 40];
-
-function Steam() {
-  const { t } = useLanguage();
-  const p = t.projects.steam;
-  const [limit, setLimit] = useState(32);
-  // Una notifica quando il prezzo *scende* sotto la soglia, non ogni settimana
-  const drops = PRICES.map((price, i) => price < limit && !(PRICES[i - 1] < limit));
-  const count = drops.filter(Boolean).length;
-
-  return (
-    <Project id="steam">
-      <div className="prices" aria-hidden="true" style={{ '--limit': limit / 65 }}>
-        {PRICES.map((price, i) => (
-          <i key={i} className={price < limit ? 'hit' : undefined} style={{ '--h': price / 65 }}>
-            {drops[i] && <b />}
-          </i>
-        ))}
-      </div>
-      <Slider
-        label={p.control}
-        min="10"
-        max="60"
-        value={limit}
-        shown={`${limit} €`}
-        onChange={(e) => setLimit(Number(e.target.value))}
-      />
-      <p className="result" aria-live="polite">
-        {count ? p.result(count) : p.none}
-      </p>
-    </Project>
-  );
-}
-
-/* ---------- DataCare: agenda settimanale ---------- */
-const HOURS = ['09:00', '10:00', '11:00', '15:00', '16:00'];
-const BOOKED = [0, 3, 6, 7, 11, 14, 15, 18, 22];
-
-function DataCare() {
-  const { t } = useLanguage();
-  const p = t.projects.datacare;
-  const [booked, setBooked] = useState(() => new Set(BOOKED));
-
-  const toggle = (slot) =>
-    setBooked((prev) => {
-      const next = new Set(prev);
-      if (!next.delete(slot)) next.add(slot);
-      return next;
-    });
-
-  return (
-    <Project id="datacare">
-      <div className="agenda" role="group" aria-label={p.gridAria}>
-        <span />
-        {p.days.map((d) => (
-          <span key={d} aria-hidden="true">
-            {d}
-          </span>
-        ))}
-        {HOURS.map((hour, r) => [
-          <span key={hour} aria-hidden="true">
-            {hour}
-          </span>,
-          ...p.days.map((d, c) => {
-            const slot = r * p.days.length + c;
-            return (
-              <button
-                key={slot}
-                type="button"
-                aria-pressed={booked.has(slot)}
-                aria-label={`${d} ${hour}`}
-                onClick={() => toggle(slot)}
-              />
-            );
-          }),
-        ])}
-      </div>
-      <p className="result" aria-live="polite">
-        {p.result(booked.size)}
-      </p>
-    </Project>
   );
 }
 
 export default function Projects() {
   const { t } = useLanguage();
+  const p = t.projects;
+  const s = p.steam;
+
+  const art = {
+    nanos: <Stacks labels={p.nanos.labels} />,
+    steam: (
+      <Diagram
+        frames={[[120, 14, 226, 202, s.labels.app]]}
+        nodes={[
+          [8, 94, 84, 'Steam API'],
+          [150, 94, 88, s.labels.monitor, true],
+          [150, 164, 88, 'Wishlist'],
+          [250, 40, 84, s.labels.notify],
+        ]}
+        flows={['M92 116H150', 'M194 164V138', 'M238 116H292V84']}
+      />
+    ),
+    datacare: (
+      <Diagram
+        frames={[[126, 58, 112, 114, 'Tomcat']]}
+        nodes={[
+          [8, 94, 84, 'Browser'],
+          [147, 94, 70, 'PHP', true],
+          [276, 94, 70, 'SQL'],
+        ]}
+        flows={['M92 108H147', 'M147 124H92', 'M217 108H276', 'M276 124H217']}
+      />
+    ),
+  };
+
   return (
-    <section id="progetti" aria-labelledby="progetti-title">
-      <div className="projects-head band">
-        <div className="wrap">
-          <h2 id="progetti-title">{t.projects.title}</h2>
+    <section className="section band" id="progetti" aria-labelledby="progetti-title">
+      <div className="wrap">
+        <h2 id="progetti-title">{p.title}</h2>
+        <div className="projects">
+          {Object.entries(art).map(([id, drawing]) => (
+            <article key={id}>
+              {drawing}
+              <h3>{p[id].name}</h3>
+              <p className="org">{p[id].type}</p>
+              <p>{p[id].text}</p>
+              <p className="tech">{p[id].tech}</p>
+            </article>
+          ))}
         </div>
       </div>
-      <Nanos />
-      <Steam />
-      <DataCare />
     </section>
   );
 }

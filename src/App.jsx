@@ -1,10 +1,9 @@
 import { LanguageProvider } from './i18n/LanguageContext.jsx';
 import TopBar from './components/TopBar.jsx';
-import Hero from './components/Hero.jsx';
-import Degree from './components/Degree.jsx';
-import Path from './components/Path.jsx';
+import System from './components/System.jsx';
+import Experience from './components/Experience.jsx';
+import Education from './components/Education.jsx';
 import Projects from './components/Projects.jsx';
-import Skills from './components/Skills.jsx';
 import Contact from './components/Contact.jsx';
 import Footer from './components/Footer.jsx';
 
@@ -12,12 +11,11 @@ export default function App() {
   return (
     <LanguageProvider>
       <TopBar />
-      <main>
-        <Hero />
-        <Degree />
-        <Path />
+      <main id="contenuto">
+        <System />
+        <Experience />
+        <Education />
         <Projects />
-        <Skills />
         <Contact />
       </main>
       <Footer />

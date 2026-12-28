@@ -11,6 +11,20 @@ import NodeTag from './NodeTag.jsx';
 const START_RATE = 3;
 
 /**
+ * Carica il modello 3D. Subito dopo una pubblicazione il file può non essere
+ * ancora arrivato su tutti i server: si riprova un paio di volte.
+ */
+async function loadScene(waits = [1500, 5000]) {
+  try {
+    return await import('../scene/createScene.js');
+  } catch (error) {
+    if (!waits.length) throw error;
+    await new Promise((resolve) => setTimeout(resolve, waits[0]));
+    return loadScene(waits.slice(1));
+  }
+}
+
+/**
  * Apertura e competenze: un unico modello 3D resta fisso mentre i pannelli
  * scorrono, e la camera entra nel livello di cui si sta parlando.
  */
@@ -55,7 +69,7 @@ export default function System() {
     };
 
     // three.js arriva dopo il testo, in un file a parte
-    import('../scene/createScene.js')
+    loadScene()
       .then(({ createScene }) => {
         if (cancelled) return;
         scene.current = createScene({

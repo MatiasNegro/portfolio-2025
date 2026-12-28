@@ -1,0 +1,50 @@
+<!doctype html>
+<!-- Serve anche a Cloudflare Pages: senza questo file risponderebbe con la home,
+     e codice 200, a ogni indirizzo sconosciuto, compresi gli script -->
+<html lang="it">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <meta name="robots" content="noindex" />
+    <title>Pagina non trovata — Matias Negro</title>
+    <link rel="icon" type="image/svg+xml" href="/favicon.svg" />
+    <style>
+      @font-face {
+        font-family: 'Geist';
+        src: url('/fonts/geist.woff2') format('woff2');
+        font-weight: 100 900;
+      }
+      :root {
+        color-scheme: light dark;
+      }
+      body {
+        display: grid;
+        align-content: center;
+        min-height: 100svh;
+        margin: 0;
+        padding-inline: max(8vw, 20px);
+        background: light-dark(#f3f5f6, #0f1317);
+        color: light-dark(#0f1317, #eef2f5);
+        font: 19px/1.5 'Geist', system-ui, sans-serif;
+      }
+      h1 {
+        margin: 0 0 12px;
+        font-size: clamp(36px, 7vw, 72px);
+        font-weight: 600;
+        line-height: 1.05;
+        letter-spacing: -0.04em;
+      }
+      p {
+        margin: 0;
+      }
+      a {
+        color: inherit;
+        text-underline-offset: 0.25em;
+      }
+    </style>
+  </head>
+  <body>
+    <h1>Pagina non trovata</h1>
+    <p>L’indirizzo non esiste. <a href="/">Torna alla pagina iniziale</a></p>
+  </body>
+</html>

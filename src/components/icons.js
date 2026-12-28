@@ -1,4 +1,4 @@
-/* Icone 18×18, solo tratto: usate dagli indicatori del modello e dagli schemi */
+/* Icone 18×18, solo tratto: usate dagli indicatori del modello */
 export const ICONS = {
   plc: 'M3 15V8l4 2.500V8l4 2.500V4h3l1 11zM6 15v-2M10 15v-2',
   kafka: 'M1.500 6.500h4v5h-4zM7 6.500h4v5H7zM13 9h3.500M14.800 7.200L16.500 9l-1.700 1.800',
@@ -12,7 +12,4 @@ export const ICONS = {
   web: 'M2 3.500h14v11H2zM2 7h14M4.500 5.300h.1M6.500 5.300h.1',
   mobile: 'M5.500 2h7v14h-7zM8 13.500h2',
   llm: 'M9 2l1.700 5.300L16 9l-5.300 1.700L9 16l-1.700-5.300L2 9l5.300-1.700z',
-  clock: 'M9 2a7 7 0 1 0 0 14A7 7 0 0 0 9 2zM9 5v4l2.700 1.700',
-  store: 'M5 13.500a3.500 3.500 0 0 1-.4-7A4.600 4.600 0 0 1 13.500 7a3.300 3.300 0 0 1 0 6.500zM9 8v3.500M7.500 10.200L9 11.700l1.500-1.500',
-  bell: 'M4.500 12.500V8a4.500 4.500 0 0 1 9 0v4.500l1.200 1H3.300zM7.500 15.500h3',
 };

@@ -1,5 +1,4 @@
 <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 64 64">
-  <rect width="64" height="64" fill="#1b1712"/>
-  <text x="32" y="41" font-family="Georgia, 'Times New Roman', serif" font-style="italic" font-size="28" fill="#f5f1e8" text-anchor="middle">MN</text>
-  <rect x="10" y="50" width="44" height="4" fill="#d64b1f"/>
+  <rect width="64" height="64" rx="12" fill="#c9281c"/>
+  <path fill="#fff" d="M8 21h5.2l10 10.9L33.400 21H38v4.400L23.200 41.200 14.100 31v13H8zM38 28.200V44h-6.100v-9.400zM39.500 22l11.400 12.600V21H57v23h-5.500l-12-13.200z"/>
 </svg>

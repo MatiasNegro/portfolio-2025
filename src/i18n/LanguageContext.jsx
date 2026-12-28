@@ -27,12 +27,6 @@ export function LanguageProvider({ children }) {
     }
     document.documentElement.lang = lang;
     document.title = translations[lang].title;
-
-    // Breve dissolvenza del contenuto al cambio lingua (senza smontare i componenti)
-    const root = document.documentElement;
-    root.classList.remove('lang-swap');
-    void root.offsetWidth; // forza il reflow per riavviare l'animazione
-    root.classList.add('lang-swap');
   }, [lang]);
 
   const value = { lang, setLang, t: translations[lang] };

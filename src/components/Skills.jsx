@@ -1,4 +1,3 @@
-import { Fragment } from 'react';
 import { useLanguage } from '../i18n/LanguageContext.jsx';
 
 export default function Skills() {
@@ -6,28 +5,17 @@ export default function Skills() {
   const s = t.skills;
 
   return (
-    <section className="section" id="competenze" aria-labelledby="competenze-title">
-      <div className="section-head" data-reveal>
-        <span className="section-num">{s.num}</span>
+    <section className="skills band" id="competenze" aria-labelledby="competenze-title">
+      <div className="wrap">
         <h2 id="competenze-title">{s.title}</h2>
-        <span className="section-tag">{s.tag}</span>
-      </div>
-
-      <div className="entries">
-        {s.groups.map((group, i) => (
-          <div className="skill-row" key={group.id} data-reveal>
-            <span className="skill-label">
-              <span className="marker">{String(i + 1).padStart(2, '0')}</span>
-              {group.label}
-            </span>
-            <p className="skill-items">
-              {group.items.map((item, j) => (
-                <Fragment key={item}>
-                  {j > 0 && <span className="skill-dot"> · </span>}
-                  {item}
-                </Fragment>
+        {s.groups.map((group) => (
+          <div className="group" key={group.label}>
+            <h3>{group.label}</h3>
+            <ul>
+              {group.items.map((item) => (
+                <li key={item}>{item}</li>
               ))}
-            </p>
+            </ul>
           </div>
         ))}
       </div>

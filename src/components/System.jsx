@@ -3,7 +3,8 @@ import { useLanguage } from '../i18n/LanguageContext.jsx';
 import { EMAIL, LINKS } from '../i18n/translations.js';
 import { useMediaQuery } from '../hooks/useMediaQuery.js';
 import { MAX_RATE, MIN_RATE } from '../scene/simulation.js';
-import { NODES } from '../scene/layout.js';
+import { NODES, isNarrow } from '../scene/layout.js';
+import NodeTag from './NodeTag.jsx';
 
 const START_RATE = 3;
 
@@ -12,7 +13,7 @@ const START_RATE = 3;
  * scorrono, e la camera entra nel livello di cui si sta parlando.
  */
 export default function System() {
-  const { t } = useLanguage();
+  const { lang, t } = useLanguage();
   const h = t.hero;
   const dark = useMediaQuery('(prefers-color-scheme: dark)');
   const still = useMediaQuery('(prefers-reduced-motion: reduce)');
@@ -25,6 +26,18 @@ export default function System() {
   const [stats, setStats] = useState(null); // null finché il modello non è pronto
   const [rate, setRate] = useState(START_RATE);
   const [playing, setPlaying] = useState(!still);
+  /** Fascia libera per il modello: sopra al testo se è stretto, a fianco se è largo. */
+  const freeBox = ({ w, h: height }) => {
+    const bar = document.querySelector('.topbar').offsetHeight;
+    if (!isNarrow(w, height)) {
+      // In basso i comandi arrivano fin sotto al modello solo se lo schermo è piccolo
+      const controls = height <= 480 ? 10 : height <= 720 ? 90 : w < 1200 ? 150 : 28;
+      return { top: bar + 50, bottom: height - controls };
+    }
+    const card = root.current.querySelector('.card').getBoundingClientRect().top;
+    return { top: bar + 6, bottom: Math.max(card - root.current.getBoundingClientRect().top - 6, bar + 120) };
+  };
+
   const latest = useRef({});
   latest.current = { dark, rate, playing };
 
@@ -49,6 +62,7 @@ export default function System() {
           theme: latest.current.dark ? 'dark' : 'light',
           running: latest.current.playing,
           onStats: setStats,
+          freeBox,
         });
         scene.current.setRate(latest.current.rate);
         onScroll();
@@ -68,6 +82,12 @@ export default function System() {
     };
   }, []);
 
+  // La console compare con le prime metriche e i testi cambiano con la lingua
+  const ready = stats !== null;
+  useEffect(() => {
+    scene.current?.refit();
+  }, [ready, t]);
+
   // Le graffe servono: un effetto non deve restituire nulla che non sia una
   // funzione di pulizia, altrimenti React prova a eseguirlo e la pagina cade
   useEffect(() => {
@@ -85,9 +105,16 @@ export default function System() {
       <div className="stage" aria-hidden="true">
         <canvas ref={canvas} />
         {Object.keys(NODES).map((id) => (
-          <span key={id} className="tag" ref={(el) => el && (labels.current[id] = el)}>
-            {h.nodes[id]}
-          </span>
+          <NodeTag
+            key={id}
+            id={id}
+            name={h.nodes[id][0]}
+            text={h.nodes[id][1]}
+            stat={stats?.[id]}
+            attach={(el) => {
+              if (el) labels.current[id] = el;
+            }}
+          />
         ))}
       </div>
 
@@ -129,20 +156,23 @@ export default function System() {
               <dl>
                 <div>
                   <dt>{h.instances}</dt>
-                  <dd>{stats.instances}</dd>
+                  <dd>{stats.services.value}</dd>
                 </div>
                 <div>
-                  <dt>{h.queued}</dt>
-                  <dd>{stats.queued}</dd>
+                  <dt>{h.readings}</dt>
+                  <dd>{stats.plc.value.toLocaleString(lang, { maximumFractionDigits: 1 })}</dd>
                 </div>
                 <div>
                   <dt>{h.broker}</dt>
-                  <dd>{stats.broker}</dd>
+                  <dd>{stats.kafka.value}</dd>
                 </div>
               </dl>
               <div className="actions">
                 <button type="button" onClick={() => scene.current.killBusiest()}>
                   {h.kill}
+                </button>
+                <button type="button" onClick={() => scene.current.triggerAnomaly()}>
+                  {h.anomaly}
                 </button>
                 <button type="button" onClick={() => setPlaying((p) => !p)}>
                   {playing ? h.pause : h.play}

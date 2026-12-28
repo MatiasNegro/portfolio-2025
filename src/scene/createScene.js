@@ -1,6 +1,6 @@
 import * as THREE from 'three';
-import { NODES, PATHS, SERVICE_SLOTS, SHOTS, WORKER_SLOTS, pointAt } from './layout.js';
-import { QUEUE_CELLS, createSimulation } from './simulation.js';
+import { NODES, PATHS, SERVICE_SLOTS, SHOTS, SPAN, WORKER_SLOTS, isNarrow, pointAt } from './layout.js';
+import { SAMPLES, createSimulation } from './simulation.js';
 
 const THEMES = {
   light: { block: '#ffffff', edge: '#1b2530', edgeOpacity: 0.5, plate: '#e6eaed', track: '#b9c2ca', inset: '#1b2530', packet: '#1d45e8', telemetry: '#0f1317', ok: '#12a05c', down: '#e0352b', shadow: 0.16, sky: 2.1, sun: 1.9 },
@@ -12,9 +12,10 @@ const smooth = (k) => k * k * (3 - 2 * k);
 
 /**
  * Modello 3D del sistema. Non conosce React: riceve un canvas, le etichette
- * HTML da agganciare ai nodi e una callback per le metriche.
+ * HTML da agganciare ai nodi, una callback per le metriche e `freeBox`, che
+ * dice quale fascia verticale dello schermo è libera dal testo in apertura.
  */
-export function createScene({ canvas, labels, onStats, theme, running }) {
+export function createScene({ canvas, labels, onStats, freeBox, theme, running }) {
   const renderer = new THREE.WebGLRenderer({ canvas, antialias: true, alpha: true });
   renderer.shadowMap.enabled = true;
   renderer.shadowMap.type = THREE.PCFSoftShadowMap;
@@ -28,7 +29,7 @@ export function createScene({ canvas, labels, onStats, theme, running }) {
   sun.shadow.mapSize.set(2048, 2048);
   sun.shadow.radius = 5;
   sun.shadow.normalBias = 0.03;
-  Object.assign(sun.shadow.camera, { left: -15, right: 15, top: 15, bottom: -15, near: 1, far: 50 });
+  Object.assign(sun.shadow.camera, { left: -17, right: 17, top: 17, bottom: -17, near: 1, far: 50 });
   scene.add(sky, sun);
 
   /* ---------- Materiali: uno per ruolo, ricolorati al cambio tema ---------- */
@@ -36,7 +37,7 @@ export function createScene({ canvas, labels, onStats, theme, running }) {
   const flat = () => new THREE.MeshBasicMaterial();
   const mat = {
     block: lambert(), plate: lambert(), track: flat(), inset: flat(), packet: lambert(),
-    telemetry: lambert(), ok: flat(), down: flat(),
+    telemetry: lambert(), alert: lambert(), ok: flat(), down: flat(), dim: flat(),
     edge: new THREE.LineBasicMaterial({ transparent: true }),
     shadow: new THREE.ShadowMaterial(),
   };
@@ -149,7 +150,7 @@ export function createScene({ canvas, labels, onStats, theme, running }) {
   [0.46, 1.04].forEach((y) => mesh(new THREE.CylinderGeometry(1.05, 1.05, 0.12, 40), mat.inset, sql, [0, y + 0.06, 0]));
 
   // Kafka: una vasca con le celle dei messaggi
-  const kafka = node(NODES.kafka.at);
+  const kafka = node([7.5, -2.45]);
   block(kafka, [1.5, 0.16, 4.6], [0, 0, 0]);
   [-0.68, 0.68].forEach((x) => block(kafka, [0.14, 0.62, 4.6], [x, 0.16, 0]));
 
@@ -161,15 +162,71 @@ export function createScene({ canvas, labels, onStats, theme, running }) {
     cells.push(block(llm, [0.52, 0.52, 0.52], at));
   }
 
-  // Macchina con PLC: pressa e nastro
+  // Linea di produzione: nastro, varco di misura, robot, pressa e quadro PLC
   const plc = node(NODES.plc.at);
-  block(plc, [1.9, 0.5, 2.4], [0, 0, 0]);
-  block(plc, [1.7, 2, 0.4], [0, 0.5, -0.7]);
-  block(plc, [1.7, 0.4, 1.3], [0, 2.1, -0.25]);
-  const ram = block(plc, [0.8, 0.7, 0.7], [0, 1.4, 0.05]);
-  plain(plc, [0.5, 0.3, 0.02], [0.45, 2.15, 0.41], mat.packet);
-  plain(plc, [1.1, 0.02, 2.4], [0, 0.505, 0], mat.inset);
-  const parts = [0, 1, 2].map(() => block(plc, [0.42, 0.24, 0.42], [0, 0.52, 0]));
+  const LINE = 5.6;
+  block(plc, [1.7, 0.5, LINE], [0, 0, 0]);
+  plain(plc, [1, 0.02, LINE], [0, 0.505, 0], mat.inset);
+  // pressa
+  block(plc, [0.3, 2, 0.9], [-0.85, 0.5, -1.4]);
+  block(plc, [0.3, 2, 0.9], [0.85, 0.5, -1.4]);
+  block(plc, [2, 0.45, 1.1], [0, 2.5, -1.4]);
+  const ram = block(plc, [0.8, 0.7, 0.7], [0, 1.5, -1.4]);
+  // colonna luminosa: verde in marcia, rossa in allarme
+  plain(plc, [0.06, 0.2, 0.06], [0.75, 2.95, -1.4], mat.inset);
+  const beacon = (y) => mesh(new THREE.CylinderGeometry(0.13, 0.13, 0.2, 20), mat.dim, plc, [0.75, y, -1.4], false);
+  const lights = { ok: beacon(3.22), down: beacon(3.44) };
+  // varco di misura
+  block(plc, [0.14, 1.1, 0.24], [-0.72, 0.5, 2]);
+  block(plc, [0.14, 1.1, 0.24], [0.72, 0.5, 2]);
+  block(plc, [1.58, 0.2, 0.24], [0, 1.6, 2]);
+  const beam = plain(plc, [1.3, 0.03, 0.03], [0, 0.9, 2], mat.packet);
+  // robot
+  const robot = new THREE.Group();
+  robot.position.set(1.75, 0, 0.35);
+  plc.add(robot);
+  outlined(new THREE.CylinderGeometry(0.42, 0.5, 0.5, 28), mat.block, robot, [0, 0.25, 0], 40);
+  const shoulder = new THREE.Group();
+  shoulder.position.y = 0.5;
+  robot.add(shoulder);
+  block(shoulder, [0.34, 1.3, 0.34], [0, 0, 0]);
+  const elbow = new THREE.Group();
+  elbow.position.y = 1.3;
+  shoulder.add(elbow);
+  block(elbow, [1.5, 0.26, 0.28], [-0.6, -0.13, 0]);
+  block(elbow, [0.12, 0.46, 0.12], [-1.25, -0.55, 0], mat.packet);
+  // quadro elettrico con il PLC, collegato alla linea
+  block(plc, [0.8, 1.7, 1], [-2.5, 0, -0.1]);
+  plain(plc, [0.56, 0.36, 0.02], [-2.5, 1.16, 0.41], mat.packet);
+  [0.86, 0.66, 0.46].forEach((y) => plain(plc, [0.56, 0.07, 0.02], [-2.5, y, 0.41], mat.inset));
+  plain(plc, [1.3, 0.012, 0.07], [-1.5, 0.062, 0], mat.track);
+  const parts = [0, 1, 2, 3, 4].map(() => block(plc, [0.42, 0.24, 0.42], [0, 0.52, 0]));
+
+  // Analisi: un cruscotto con le ultime letture, una barra ciascuna
+  const analytics = node(NODES.analytics.at);
+  block(analytics, [2.4, 0.12, 2.2], [0, 0, 0]);
+  block(analytics, [2.4, 1.9, 0.14], [0, 0.12, -0.95]);
+  plain(analytics, [2.1, 0.12, 0.02], [0, 1.74, -0.87], mat.inset);
+  [0.62, 1.02, 1.42].forEach((y) => plain(analytics, [2.1, 0.02, 0.02], [0, y, -0.87], mat.track));
+  const bars = Array.from({ length: SAMPLES }, (_, i) => {
+    const bar = new THREE.Group();
+    bar.position.set(-0.95 + i * 0.211, 0.12, 0.1);
+    analytics.add(bar);
+    return { bar, shell: block(bar, [0.15, 1, 0.2], [0, 0, 0]), height: 0.5 };
+  });
+
+  // ERP: tre moduli affiancati (ordini, magazzino, produzione)
+  const erp = node(NODES.erp.at);
+  block(erp, [3, 0.12, 3], [0, 0, 0]);
+  const modules = [1.5, 2.2, 1.1].map((h, i) => {
+    const x = -0.95 + i * 0.95;
+    block(erp, [0.82, h, 2.3], [x, 0.12, 0]);
+    for (let y = 0.34; y < h - 0.2; y += 0.34) {
+      plain(erp, [0.6, 0.2, 0.02], [x, y, 1.16], mat.track);
+      plain(erp, [0.18, 0.05, 0.03], [x, y + 0.08, 1.17], mat.inset);
+    }
+    return plain(erp, [0.5, 0.03, 0.5], [x, 0.12 + h, 0.6], mat.track);
+  });
 
   /* ---------- Messaggi: istanze di uno stesso cubo ---------- */
   const cube = new THREE.BoxGeometry(0.27, 0.27, 0.27);
@@ -180,11 +237,11 @@ export function createScene({ canvas, labels, onStats, theme, running }) {
     scene.add(m);
     return m;
   };
-  const pools = { request: pool(mat.packet), telemetry: pool(mat.telemetry) };
+  const pools = { request: pool(mat.packet), telemetry: pool(mat.telemetry), alert: pool(mat.alert) };
   const matrix = new THREE.Matrix4();
 
   const drawPackets = () => {
-    const count = { request: 0, telemetry: 0 };
+    const count = { request: 0, telemetry: 0, alert: 0 };
     const put = (kind, x, y, z) => {
       if (count[kind] >= MAX_PACKETS) return;
       pools[kind].setMatrixAt(count[kind], matrix.makeTranslation(x, y, z));
@@ -201,9 +258,9 @@ export function createScene({ canvas, labels, onStats, theme, running }) {
         put('request', x + ((q % 3) - 1) * 0.38, 1.95 + layer * 0.32, z + ((Math.floor(q / 3) % 3) - 1) * 0.38);
       }
     });
-    for (let q = 0; q < Math.min(sim.broker, QUEUE_CELLS * 3); q += 1) {
-      put('telemetry', 7.5 + ((q % 3) - 1) * 0.38, 0.32, -4.45 + Math.floor(q / 3) * 0.44);
-    }
+    sim.broker.slice(0, 30).forEach((value, q) => {
+      put(sim.kindOf(value), 7.5 + ((q % 3) - 1) * 0.38, 0.32, -4.45 + Math.floor(q / 3) * 0.44);
+    });
     Object.entries(pools).forEach(([kind, m]) => {
       m.count = count[kind];
       m.instanceMatrix.needsUpdate = true;
@@ -220,6 +277,7 @@ export function createScene({ canvas, labels, onStats, theme, running }) {
   let eased = 0;
   const pointer = { x: 0, y: 0, sx: 0 };
   let size = { w: 1, h: 1 };
+  let free = { top: 0, bottom: 1 };
 
   const applyInstance = (view, state) => {
     view.body.scale.y = Math.max(state.level * introScale(4), 0.001);
@@ -236,14 +294,39 @@ export function createScene({ canvas, labels, onStats, theme, running }) {
       if (sim.workers[i].queue) v.rotor.rotation.y = clock * 5;
     });
     cells.forEach((c, i) => (c.material = (Math.floor(clock * 3) * 7 + i * 5) % 11 === 0 ? mat.packet : mat.block));
-    ram.position.y = 1.62 - Math.max(0, Math.sin(clock * 2.6)) * 0.5;
-    parts.forEach((p, i) => (p.position.z = -1 + ((clock * 0.36 + i / 3) % 1) * 2));
+
+    // Linea: i pezzi avanzano a scatti, pressa e robot lavorano durante la sosta
+    const beat = clock * 0.55;
+    const phase = beat % 1;
+    const advance = Math.floor(beat) + smooth(Math.min(phase / 0.45, 1));
+    const press = Math.sin(Math.min(Math.max((phase - 0.5) / 0.4, 0), 1) * Math.PI);
+    parts.forEach((p, i) => {
+      const k = (((i + advance) % 5) + 0.5) / 5;
+      p.position.z = LINE / 2 - k * LINE;
+    });
+    ram.position.y = 1.85 - press * 0.72;
+    shoulder.rotation.y = Math.sin(beat * Math.PI) * 0.7;
+    elbow.rotation.z = 0.12 + press * 0.22;
+    beam.visible = phase > 0.45;
+    lights.ok.material = sim.machineAlert ? mat.dim : mat.ok;
+    lights.down.material = sim.machineAlert ? mat.down : mat.dim;
+
+    bars.forEach((b, i) => {
+      const sample = sim.samples[i];
+      const goal = sample ? 0.15 + Math.max(sample.value - 53, 0) * 0.06 : 0.05;
+      b.height += (goal - b.height) * 0.25;
+      b.bar.scale.y = Math.max(b.height, 0.02);
+      b.shell.material = sample?.alert ? mat.alert : mat.packet;
+    });
+    modules.forEach((m, i) => (m.material = i === sim.erp.last ? (sim.job ? mat.alert : mat.packet) : mat.track));
     drawPackets();
   };
 
   /* ---------- Camera ---------- */
   const target = new THREE.Vector3();
   const from = new THREE.Vector3();
+  const KEY_NODES = ['plc', 'analytics', 'erp'];
+  let openingScale = 0; // pixel per unità nell'inquadratura iniziale
   const placeCamera = () => {
     const i = Math.min(Math.floor(eased), SHOTS.length - 2);
     // Ogni inquadratura resta ferma per un po' prima di passare alla prossima
@@ -251,18 +334,22 @@ export function createScene({ canvas, labels, onStats, theme, running }) {
     const a = SHOTS[i];
     const b = SHOTS[i + 1];
     target.fromArray(a.target).lerp(from.fromArray(b.target), k);
-    const narrow = size.w < 900;
+    const narrow = isNarrow(size.w, size.h);
     const aspect = size.w / size.h;
-    const half = (s, n) => {
-      const h = SHOTS[n].half;
-      // Su schermi stretti comanda la larghezza
-      return narrow ? Math.max(h * 0.95, (n ? h * 0.92 : 9.6) / aspect) : h * Math.max(1, 1.55 / aspect);
+    // Metà altezza visibile e quanto il soggetto sta sopra il centro
+    const framing = (n) => {
+      if (n === 0) {
+        const scale = Math.min((size.w * (narrow ? 1 : 0.62)) / SPAN[0], (free.bottom - free.top) / SPAN[1]);
+        openingScale = scale;
+        return [size.h / 2 / scale, 1 - (free.top + free.bottom) / size.h];
+      }
+      const { half } = SHOTS[n];
+      // Su schermi stretti comanda la larghezza, e il testo sta in basso
+      return narrow ? [Math.max(half * 0.95, (half * 0.92) / aspect), 0.26] : [half * Math.max(1, 1.55 / aspect), 0];
     };
-    const h = THREE.MathUtils.lerp(half(a, i), half(b, i + 1), k);
+    const [h, up] = framing(i).map((v, j) => THREE.MathUtils.lerp(v, framing(i + 1)[j], k));
     const w = h * aspect;
-    const right = narrow ? 0 : 0.3; // il soggetto sta a destra del testo…
-    const high = aspect < 0.6 ? (size.h < 760 ? 0.44 : 0.5) : 0.42;
-    const up = narrow ? THREE.MathUtils.lerp(i ? 0.26 : high, 0.26, k) : size.w < 1100 ? 0.12 : 0; // …o sopra, sul telefono
+    const right = narrow ? 0 : 0.3; // su schermi larghi il soggetto sta a destra del testo
     Object.assign(camera, { left: -w * (1 + right), right: w * (1 - right), top: h * (1 - up), bottom: -h * (1 + up) });
     camera.updateProjectionMatrix();
     const turn = THREE.MathUtils.degToRad(45 + THREE.MathUtils.lerp(a.turn, b.turn, k) + pointer.sx * 5);
@@ -280,8 +367,14 @@ export function createScene({ canvas, labels, onStats, theme, running }) {
       const x = ((spot.x + 1) / 2) * size.w;
       const y = ((1 - spot.y) / 2) * size.h;
       el.style.transform = `translate(${x.toFixed(1)}px, ${y.toFixed(1)}px) translate(-50%, -100%)`;
-      const crowded = size.w < 900 && eased < 0.5; // sul telefono, in apertura, solo il modello
-      el.style.opacity = visible.includes(id) && intro > 0.8 && !crowded ? 1 : 0;
+      const narrow = isNarrow(size.w, size.h);
+      // In apertura, se il modello è piccolo, restano solo i nodi principali o nessuno
+      const opening = eased < 0.5;
+      const crowded = opening && (narrow || openingScale < 20 || (openingScale < 27 && !KEY_NODES.includes(id)));
+      // Fuori dai bordi, o sotto al testo, un indicatore darebbe solo fastidio
+      const left = narrow ? 70 : eased > 0.5 ? size.w * 0.42 : 0;
+      const fits = x > left && x < size.w - 60 && y > (narrow ? 130 : 110) && y < size.h - 20;
+      el.style.opacity = visible.includes(id) && intro > 0.8 && !crowded && fits ? 1 : 0;
     });
   };
 
@@ -328,13 +421,15 @@ export function createScene({ canvas, labels, onStats, theme, running }) {
     frame = 0;
   };
 
-  const resize = new ResizeObserver(() => {
+  const refit = () => {
     size = { w: canvas.clientWidth, h: canvas.clientHeight };
     if (!size.w || !size.h) return;
+    free = freeBox(size);
     renderer.setPixelRatio(Math.min(window.devicePixelRatio, 2));
     renderer.setSize(size.w, size.h, false);
     render();
-  });
+  };
+  const resize = new ResizeObserver(refit);
   resize.observe(canvas);
 
   const io = new IntersectionObserver(([e]) => {
@@ -372,6 +467,8 @@ export function createScene({ canvas, labels, onStats, theme, running }) {
   const setTheme = (name) => {
     const t = THEMES[name];
     ['block', 'edge', 'plate', 'track', 'inset', 'packet', 'telemetry', 'ok', 'down'].forEach((k) => mat[k].color.set(t[k]));
+    mat.alert.color.set(t.down);
+    mat.dim.color.set(t.track);
     mat.edge.opacity = t.edgeOpacity;
     mat.shadow.opacity = t.shadow;
     sky.intensity = t.sky;
@@ -383,6 +480,7 @@ export function createScene({ canvas, labels, onStats, theme, running }) {
 
   return {
     setTheme,
+    refit, // da chiamare se il testo cambia altezza, per esempio con la lingua
     setRate: (rate) => {
       sim.rate = rate;
     },
@@ -399,6 +497,7 @@ export function createScene({ canvas, labels, onStats, theme, running }) {
       sim.killBusiest();
       reportStats();
     },
+    triggerAnomaly: () => sim.triggerAnomaly(),
     dispose: () => {
       sleep();
       resize.disconnect();

@@ -8,11 +8,16 @@ export const NODES = {
   gateway: { at: [-0.5, 5], top: 0.9 },
   services: { at: [-0.5, 0.5], top: 2.6 },
   llm: { at: [-7, 0.5], top: 2.2 },
-  sql: { at: [-0.5, -5.5], top: 2.2 },
-  kafka: { at: [7.5, -2.45], top: 1.1 },
-  workers: { at: [4.3, -6.7], top: 1.9 },
-  plc: { at: [7.5, 5], top: 2.7 },
+  sql: { at: [-0.5, -5.5], top: 1.8 },
+  kafka: { at: [7.5, -0.9], top: 0.9 },
+  workers: { at: [4.3, -6.7], top: 1.5 },
+  plc: { at: [7.6, 5.1], top: 3.3 },
+  analytics: { at: [0.6, -9.9], top: 2.3 },
+  erp: { at: [-5.4, -9.4], top: 2.6 },
 };
+
+/** Testo sotto al modello invece che a fianco. Stessa regola in index.css. */
+export const isNarrow = (w, h) => w < 900 && w / h < 1.3;
 
 export const SERVICE_SLOTS = [1.6, -0.6].flatMap((z) => [-3, -0.5, 2].map((x) => [x, z]));
 export const WORKER_SLOTS = [
@@ -54,20 +59,30 @@ export const PATHS = {
   ),
   toLlm: SERVICE_SLOTS.map(([x, z]) => polyline([[x - 0.7, z], [x - 1.25, z], [x - 1.25, 0.5], [-6, 0.5]])),
   llmToSql: polyline([[-7, -0.5], [-7, -5.5], [-1.8, -5.5]]),
-  telemetry: polyline([[7.5, 3.6], [7.5, -0.1]]),
+  telemetry: polyline([[5.1, 4.5], [5.1, 1.2], [7.5, 1.2], [7.5, -0.1]]),
+  toAnalytics: polyline([[-0.1, -6.7], [-0.1, -8.2], [0.6, -8.2], [0.6, -8.8]]),
+  toErp: polyline([[-0.9, -6.7], [-0.9, -9], [-3.9, -9]]),
+  analyticsToErp: polyline([[-0.6, -10.2], [-3.9, -10.2]]),
   toWorker: WORKER_SLOTS.map(([x, z]) => polyline([[7.5, -4.9], [7.5, -5.5], [6.1, -5.5], [6.1, z], [x + 0.65, z]])),
   fromWorker: WORKER_SLOTS.map(([x, z]) => polyline([[x - 0.65, z], [2.6, z], [2.6, -5.5], [0.8, -5.5]])),
 };
 
 /**
- * Inquadrature: una per l'apertura e una per ciascun livello raccontato.
+ * Inquadrature: una per l'apertura e una per ciascun livello raccontato, nello
+ * stesso ordine di `layers` nelle traduzioni: dalla macchina al gestionale, poi
+ * tutto quello che ci sta intorno.
  * `half` è la metà dell'altezza visibile, `turn` la rotazione in gradi.
  */
+/** Ingombro sullo schermo dell'intero modello, in unità: [larghezza, altezza] */
+export const SPAN = [18.6, 16.4];
+
 export const SHOTS = [
-  { target: [0.4, 0.4, 0.2], half: 9.6, turn: 0, labels: Object.keys(NODES) },
-  { target: [-0.5, 0.6, 7], half: 4.4, turn: -10, labels: ['web', 'mobile', 'gateway'] },
+  { target: [0.5, 1.35, 0.1], turn: 0, // l'altezza la decide lo spazio libero: vedi SPAN
+    labels: ['plc', 'kafka', 'analytics', 'erp', 'sql', 'services', 'llm', 'web'] },
+  { target: [7, 0.9, 4.7], half: 4.7, turn: -6, labels: ['plc', 'kafka'] },
+  { target: [1.7, 0.8, -7.6], half: 4.9, turn: 6, labels: ['analytics', 'sql', 'workers', 'kafka'] },
+  { target: [-4.2, 0.9, -9.2], half: 4.6, turn: -6, labels: ['erp', 'analytics', 'sql'] },
   { target: [-0.4, 0.7, 1], half: 5, turn: 6, labels: ['services', 'gateway'] },
-  { target: [3.6, 0.5, -4.6], half: 5.2, turn: 12, labels: ['kafka', 'workers', 'sql'] },
-  { target: [7.4, 0.8, 3], half: 4.4, turn: -8, labels: ['plc', 'kafka'] },
+  { target: [-0.5, 0.6, 7], half: 4.4, turn: -10, labels: ['web', 'mobile', 'gateway'] },
   { target: [-4.8, 0.7, 0.2], half: 4.8, turn: 8, labels: ['llm', 'services'] },
 ];

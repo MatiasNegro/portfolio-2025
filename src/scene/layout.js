@@ -42,7 +42,7 @@ const polyline = (points) => {
 export const reversed = (path) => polyline([...path.points].reverse());
 
 /** Percorso a piedi del tecnico: dal suo posto alla pressa. */
-export const WALK = polyline([[3.1, 7.4], [6.05, 7.4], [6.05, 3.3]]);
+export const WALK = polyline([[3.1, 7.4], [6.05, 7.4], [6.05, 4.14], [6.72, 4.14]]);
 
 /** Punto a distanza d dall'inizio del tracciato. */
 export function pointAt({ points, at, length }, d) {

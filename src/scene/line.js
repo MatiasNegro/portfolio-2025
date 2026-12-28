@@ -143,7 +143,10 @@ export function createLine({ onStop, onStored }) {
   const cart = () => line.carts.find((c) => c.state === 'station');
 
   function pick(piece) {
-    go(above(PICK), 0.15);
+    // Dopo uno scarto il braccio è rimasto da parte: gli serve più tempo per tornare
+    steps.push({
+      plan: () => [{ point: above(PICK), time: Math.abs(robot.yaw - Math.PI) > 0.2 ? 0.5 : 0.15 }],
+    });
     go(PICK, 0.3);
     act(() => {
       robot.closing = 1;
@@ -162,32 +165,32 @@ export function createLine({ onStop, onStored }) {
         robot.held = null;
         line.scrap += 1;
       }, 0.14);
-      go(above(drop), 0.25);
-    } else {
-      waitFor(() => cart());
-      steps.push({
-        plan: () => {
-          const c = cart();
-          const [x, y, z] = palletSlot(c.load);
-          const slot = [CART_AT[0] + x, PALLET_Y + y, CART_AT[1] + z];
-          return [
-            { point: above(slot), time: 0.5 },
-            { point: slot, time: 0.3 },
-            {
-              time: 0.14,
-              run: () => {
-                robot.closing = 0;
-                robot.held = null;
-                c.load += 1;
-                line.good += 1;
-              },
-            },
-            { point: above(slot), time: 0.25 },
-            { run: () => c.load >= PER_PALLET && dispatch(c), time: 0 },
-          ];
-        },
-      });
+      go(above(drop), 0.25); // resta qui, lontano da chi viene a riparare
+      return;
     }
+    waitFor(() => cart());
+    steps.push({
+      plan: () => {
+        const c = cart();
+        const [x, y, z] = palletSlot(c.load);
+        const slot = [CART_AT[0] + x, PALLET_Y + y, CART_AT[1] + z];
+        return [
+          { point: above(slot), time: 0.5 },
+          { point: slot, time: 0.3 },
+          {
+            time: 0.14,
+            run: () => {
+              robot.closing = 0;
+              robot.held = null;
+              c.load += 1;
+              line.good += 1;
+            },
+          },
+          { point: above(slot), time: 0.25 },
+          { run: () => c.load >= PER_PALLET && dispatch(c), time: 0 },
+        ];
+      },
+    });
     go(above(PICK), 0.5);
   }
 

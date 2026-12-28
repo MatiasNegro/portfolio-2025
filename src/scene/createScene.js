@@ -1,7 +1,8 @@
 import * as THREE from 'three';
-import { LINE_AT, NODES, PATHS, SERVICE_SLOTS, SHOTS, SPAN, WALK, WORKER_SLOTS, isNarrow, pointAt } from './layout.js';
+import { LINE_AT, NODES, PATHS, SERVICE_SLOTS, SHOTS, SPAN, WORKER_SLOTS, isNarrow, pointAt } from './layout.js';
 import { bake, live } from './bake.js';
 import { createLineModel } from './lineModel.js';
+import { createTechnician } from './technician.js';
 import { SAMPLES, createSimulation } from './simulation.js';
 
 const THEMES = {
@@ -40,7 +41,7 @@ export function createScene({ canvas, labels, onStats, freeBox, theme, running }
   const mat = {
     block: lambert(), plate: lambert(), track: flat(), inset: flat(), packet: lambert(),
     telemetry: lambert(), alert: lambert(), ok: flat(), down: flat(), dim: flat(), warn: flat(),
-    raw: lambert(), slat: flat(), smoke: lambert(),
+    raw: lambert(), figure: flat(), slat: flat(), smoke: lambert(),
     edge: new THREE.LineBasicMaterial({ transparent: true }),
     shadow: new THREE.ShadowMaterial(),
   };
@@ -174,39 +175,9 @@ export function createScene({ canvas, labels, onStats, freeBox, theme, running }
   const plc = node(LINE_AT);
   const drawLine = createLineModel({ parent: plc, kit: { block, plain, outlined, mesh }, mat });
 
-  // Tecnico: gilet blu e casco, aspetta vicino all'app che lo avviserà
-  const person = group(WALK.points[0]);
-  builds.push(person);
-  const legs = [-0.09, 0.09].map((x) => {
-    const hip = new THREE.Group();
-    hip.position.set(x, 0.42, 0);
-    person.add(hip);
-    block(hip, [0.13, 0.42, 0.15], [0, -0.42, 0], mat.inset);
-    return hip;
-  });
-  const torso = new THREE.Group();
-  torso.position.y = 0.42;
-  person.add(torso);
-  block(torso, [0.38, 0.46, 0.24], [0, 0, 0], mat.packet);
-  mesh(new THREE.SphereGeometry(0.15, 20, 14), mat.raw, torso, [0, 0.62, 0]);
-  mesh(new THREE.SphereGeometry(0.175, 20, 10, 0, Math.PI * 2, 0, Math.PI / 2), mat.block, torso, [0, 0.64, 0]);
-  const arm = new THREE.Group();
-  arm.position.set(0.25, 0.42, 0);
-  torso.add(arm);
-  block(arm, [0.11, 0.4, 0.12], [0, -0.4, 0], mat.packet);
-
-  const drawTechnician = () => {
-    const { d, state } = sim.technician;
-    const [x, z] = pointAt(WALK, d);
-    const [ax, az] = pointAt(WALK, d + (state === 'back' ? -0.1 : 0.1));
-    person.position.set(x, 0, z);
-    const walking = state === 'back' || (state === 'going' && d < WALK.length);
-    if (walking && (ax !== x || az !== z)) person.rotation.y = Math.atan2(ax - x, az - z);
-    else if (state === 'repairing' || state === 'going') person.rotation.y = Math.PI / 2; // verso la pressa
-    else person.rotation.y = Math.PI * 0.2;
-    legs.forEach((leg, i) => (leg.rotation.x = walking ? Math.sin(d * 7 + i * Math.PI) * 0.6 : 0));
-    arm.rotation.x = state === 'repairing' ? -1.5 + Math.sin(clock * 14) * 0.35 : walking ? Math.sin(d * 7) * 0.5 : 0;
-  };
+  // Tecnico: aspetta vicino all'app che lo avviserà
+  const technician = createTechnician({ parent: scene, material: mat.figure });
+  builds.push(technician.root);
 
   // Analisi: un cruscotto con le ultime letture, una barra ciascuna
   const analytics = node(NODES.analytics.at);
@@ -326,7 +297,7 @@ export function createScene({ canvas, labels, onStats, freeBox, theme, running }
     modules[2].material = open && incident.job ? mat.alert : incident?.repaired ? mat.ok : mat.track;
 
     drawLine(sim.line, clock, sim.technician.state === 'repairing');
-    drawTechnician();
+    technician.update(sim.technician, clock, dt);
 
     bars.forEach((b, i) => {
       const sample = sim.samples[i];
@@ -493,6 +464,7 @@ export function createScene({ canvas, labels, onStats, freeBox, theme, running }
     mat.dim.color.set(t.track);
     mat.warn.color.set('#f2a60d');
     mat.raw.color.set(t.raw);
+    mat.figure.color.set(t.telemetry);
     mat.slat.color.set(t.slat);
     mat.smoke.color.set(t.track);
     mat.edge.opacity = t.edgeOpacity;

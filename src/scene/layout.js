@@ -29,17 +29,21 @@ export const WORKER_SLOTS = [
   [4.3, -6.7],
 ];
 
-const polyline = (points) => {
+/**
+ * `open` dice quali capi [inizio, fine] proseguono in un altro tracciato: lì i
+ * messaggi passano senza sparire. Agli altri capi entrano o escono da un nodo.
+ */
+const polyline = (points, open = [false, false]) => {
   const at = [0];
   for (let i = 1; i < points.length; i += 1) {
     const [ax, az] = points[i - 1];
     const [bx, bz] = points[i];
     at.push(at[i - 1] + Math.abs(ax - bx) + Math.abs(az - bz));
   }
-  return { points, at, length: at.at(-1) };
+  return { points, at, length: at.at(-1), open };
 };
 
-export const reversed = (path) => polyline([...path.points].reverse());
+export const reversed = (path) => polyline([...path.points].reverse(), [...path.open].reverse());
 
 /** Percorso a piedi del tecnico: dal suo posto alla pressa. */
 export const WALK = polyline([[3.1, 7.4], [6.05, 7.4], [6.05, 4.14], [6.72, 4.14]]);
@@ -66,13 +70,13 @@ export const PATHS = {
   ),
   toLlm: SERVICE_SLOTS.map(([x, z]) => polyline([[x - 0.7, z], [x - 1.25, z], [x - 1.25, 0.5], [-6, 0.5]])),
   llmToSql: polyline([[-7, -0.5], [-7, -5.5], [-1.8, -5.5]]),
-  telemetry: polyline([[5.1, 3.8], [5.1, 0.5], [7.5, 0.5], [7.5, -0.1]]),
+  telemetry: polyline([[5.1, 3.8], [5.1, 0.5], [7.5, 0.5], [7.5, -0.1]], [false, true]),
   // L'intervento passa dalle API e arriva sul telefono del tecnico
   erpToGateway: polyline([[-4.25, -7.9], [-4.25, 3.3], [-0.5, 3.3], [-0.5, 4.5]]),
   toAnalytics: polyline([[-0.1, -6.7], [-0.1, -8.2], [0.6, -8.2], [0.6, -8.8]]),
   toErp: polyline([[-0.9, -6.7], [-0.9, -9], [-3.9, -9]]),
   analyticsToErp: polyline([[-0.6, -10.2], [-3.9, -10.2]]),
-  toWorker: WORKER_SLOTS.map(([x, z]) => polyline([[7.5, -4.9], [7.5, -5.5], [6.1, -5.5], [6.1, z], [x + 0.65, z]])),
+  toWorker: WORKER_SLOTS.map(([x, z]) => polyline([[7.5, -4.65], [7.5, -5.5], [6.1, -5.5], [6.1, z], [x + 0.65, z]], [true, false])),
   fromWorker: WORKER_SLOTS.map(([x, z]) => polyline([[x - 0.65, z], [2.6, z], [2.6, -5.5], [0.8, -5.5]])),
 };
 

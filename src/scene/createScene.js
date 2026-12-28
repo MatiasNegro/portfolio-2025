@@ -1,16 +1,15 @@
 import * as THREE from 'three';
-import { LINE_AT, NODES, PATHS, SERVICE_SLOTS, SHOTS, SPAN, WORKER_SLOTS, isNarrow, pointAt } from './layout.js';
+import { LINE_AT, NODES, PATHS, SERVICE_SLOTS, SHOTS, SPAN, WORKER_SLOTS, isNarrow } from './layout.js';
 import { bake, live } from './bake.js';
 import { createLineModel } from './lineModel.js';
 import { createTechnician } from './technician.js';
-import { SAMPLES, createSimulation } from './simulation.js';
+import { SAMPLES, createSimulation, placeOf } from './simulation.js';
 
 const THEMES = {
   light: { block: '#ffffff', edge: '#1b2530', edgeOpacity: 0.5, plate: '#e6eaed', track: '#b9c2ca', inset: '#1b2530', raw: '#c3ccd4', slat: '#3d4a57', packet: '#1d45e8', telemetry: '#0f1317', ok: '#12a05c', down: '#e0352b', shadow: 0.16, sky: 2.1, sun: 1.9 },
   dark: { block: '#2b333c', edge: '#9aa7b5', edgeOpacity: 0.5, plate: '#1a2027', track: '#3b4651', inset: '#0c0f12', raw: '#66727f', slat: '#2a323a', packet: '#6d8cff', telemetry: '#e8edf2', ok: '#35c97f', down: '#ff5b50', shadow: 0.45, sky: 2.0, sun: 2.4 },
 };
 const MAX_PACKETS = 240;
-const PACKET_Y = 0.24;
 const smooth = (k) => k * k * (3 - 2 * k);
 
 /**
@@ -231,8 +230,8 @@ export function createScene({ canvas, labels, onStats, freeBox, theme, running }
       count[kind] += 1;
     };
     sim.packets.forEach((p) => {
-      const [x, z] = pointAt(p.path, p.d);
-      put(p.kind, x, PACKET_Y, z);
+      const at = placeOf(p);
+      if (at) put(p.kind, at.x, at.y, at.z, at.size);
     });
     // Sui tetti la coda cresce e cala un cubo alla volta, senza scatti
     sim.services.forEach((s, i) => {
@@ -243,12 +242,9 @@ export function createScene({ canvas, labels, onStats, freeBox, theme, running }
         put('request', x + ((q % 3) - 1) * 0.38, 1.95 + layer * 0.32, z + ((Math.floor(q / 3) % 3) - 1) * 0.38, Math.min(roofs[i] - q, 1));
       }
     });
-    // In Kafka ogni messaggio entra da un capo e avanza man mano che la coda scorre
-    sim.broker.slice(0, 30).forEach((m, q) => {
-      const goal = [7.5 + ((q % 3) - 1) * 0.38, -4.45 + Math.floor(q / 3) * 0.44];
-      m.spot ??= [7.5, -0.4];
-      m.spot = m.spot.map((v, i) => v + (goal[i] - v) * ease(6, dt));
-      put(sim.kindOf(m), m.spot[0], 0.32, m.spot[1]);
+    sim.broker.messages.forEach((m) => {
+      const [x, z] = sim.broker.placeOf(m);
+      put(sim.kindOf(m), x, 0.32, z);
     });
     Object.entries(pools).forEach(([kind, m]) => {
       m.count = count[kind];

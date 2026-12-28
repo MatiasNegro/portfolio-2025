@@ -1,4 +1,5 @@
-import { PATHS, SERVICE_SLOTS, WALK, WORKER_SLOTS, reversed } from './layout.js';
+import { PATHS, SERVICE_SLOTS, WALK, WORKER_SLOTS, pointAt, reversed } from './layout.js';
+import { createBroker, laneOffset } from './broker.js';
 import { createLine } from './line.js';
 
 /**
@@ -15,7 +16,7 @@ const SERVICE_TIME = 0.55;
 const WORKER_TIME = 0.42;
 const PER_INSTANCE = 1.3; // richieste/s che l'autoscaler affida a un'istanza
 const HEAL_AFTER = 3.5;
-const telemetryRate = (t) => 2.9 + 2.6 * Math.sin(t * 0.45); // a ondate
+const telemetryRate = (t) => 2.5 + 1.9 * Math.sin(t * 0.45); // a ondate
 const IDLE_RATE = 1.2; // letture/s a linea ferma
 const PREFETCH = 3; // messaggi che un worker prende in carico insieme
 const WALK_SPEED = 2.2;
@@ -30,6 +31,26 @@ export const MAX_RATE = 8;
 
 const instance = (up) => ({ state: up ? 'up' : 'off', level: 0, queue: 0, work: 0, timer: 0 });
 
+const ENTER = 0.3; // tratto in cui un messaggio esce da un nodo o ci entra
+const MERGE = 0.6; // tratto in cui si sposta dalla corsia di Kafka al centro
+const ROAD = 0.24;
+const TROUGH = 0.32; // il fondo di Kafka è un po' più alto
+
+/** Dove si trova un messaggio e quanto è grande: { x, y, z, size }. */
+export function placeOf({ path, d, from = 0, to = 0 }) {
+  if (d < 0) return null; // deve ancora partire
+  const left = path.length - d;
+  const near = (gap) => Math.max(1 - gap / MERGE, 0);
+  const [x, z] = pointAt(path, d);
+  const high = Math.max(path.open[0] ? near(d) : 0, path.open[1] ? near(left) : 0);
+  return {
+    x: x + from * near(d) + to * near(left),
+    y: ROAD + (TROUGH - ROAD) * high,
+    z,
+    size: Math.min(path.open[0] ? 1 : d / ENTER, path.open[1] ? 1 : left / ENTER, 1),
+  };
+}
+
 export function createSimulation() {
   const sim = {
     rate: 3,
@@ -37,7 +58,7 @@ export function createSimulation() {
     services: SERVICE_SLOTS.map((_, i) => instance(i < 3)),
     workers: WORKER_SLOTS.map(() => ({ ...instance(true), items: [], pull: 0 })),
     waiting: 0, // richieste ferme al gateway perché nessuna istanza risponde
-    broker: [], // messaggi in coda, in ordine di arrivo: { value } o { stock }
+    broker: createBroker(), // messaggi { value } oppure { stock }
     samples: [], // ultime letture arrivate all'analisi: { value, alert }
     erp: { records: 0, jobs: 0, stock: 16 },
     incident: null, // { stop, detected, job, notified, repaired }: quando è successo cosa
@@ -67,7 +88,8 @@ export function createSimulation() {
     return events[id].length / Math.min(WINDOW, time || 1);
   };
 
-  const send = (path, onArrive, kind = 'request') => sim.packets.push({ path, d: 0, onArrive, kind });
+  /** `extra`: `d` di partenza, e scostamento laterale `from` / `to` ai due capi. */
+  const send = (path, onArrive, kind = 'request', extra) => sim.packets.push({ path, d: 0, onArrive, kind, ...extra });
   const inFlight = (path) => sim.packets.reduce((n, p) => n + (p.path === path ? 1 : 0), 0);
   const load = (i) => sim.services[i].queue + inFlight(PATHS.toService[i]);
 
@@ -114,7 +136,7 @@ export function createSimulation() {
 
   const read = () => {
     const message = { value: sim.line.temp + (Math.random() - 0.5) * 3 };
-    send(PATHS.telemetry, () => sim.broker.push(message), kindOf(message));
+    send(PATHS.telemetry, () => sim.broker.push(message), kindOf(message), { message });
   };
 
   const analyse = ({ value }) => {
@@ -201,13 +223,21 @@ export function createSimulation() {
     if (node.state === 'starting' && node.level > 0.97) node.state = 'up';
   };
 
+  /** Messaggio non confermato: rifà la strada al contrario e torna in Kafka. */
+  const giveBack = (worker, message, place = 0) =>
+    send(reversed(PATHS.toWorker[worker]), () => sim.broker.requeue(message), kindOf(message), {
+      d: -place * 0.5,
+      to: laneOffset(message),
+      message,
+    });
+
   sim.kill = (node) => {
     if (node.state !== 'up') return false;
     node.state = 'down';
     node.timer = HEAL_AFTER;
     node.work = 0;
     if (node.items) {
-      sim.broker.unshift(...node.items); // non confermati: tornano in testa alla coda
+      node.items.forEach((message, i) => giveBack(sim.workers.indexOf(node), message, i));
       node.items = [];
     } else for (let n = node.queue; n > 0; n -= 1) route();
     node.queue = 0;
@@ -268,28 +298,31 @@ export function createSimulation() {
       route();
     }
 
+    sim.broker.step(dt);
     sim.workers.forEach((w, i) => {
       lifecycle(w, dt);
       w.pull = Math.max(w.pull - dt, 0); // un messaggio alla volta, non tutti nello stesso punto
-      if (w.state === 'up' && sim.broker.length && !w.pull && w.queue + inFlight(PATHS.toWorker[i]) < PREFETCH) {
+      const ready = w.state === 'up' && !w.pull && w.queue + inFlight(PATHS.toWorker[i]) < PREFETCH;
+      const message = ready ? sim.broker.take() : null;
+      if (message) {
         w.pull = WORKER_TIME;
-        const message = sim.broker.shift();
         send(
           PATHS.toWorker[i],
           () => {
             if (w.state !== 'up') {
-              sim.broker.unshift(message); // messaggio non confermato: resta in coda
+              giveBack(i, message);
               return;
             }
             w.items.push(message);
             w.queue += 1;
           },
-          kindOf(message)
+          kindOf(message),
+          { from: laneOffset(message), message }
         );
       }
       work(w, dt, WORKER_TIME, () => {
-        const message = w.items.shift();
-        send(PATHS.fromWorker[i], () => deliver(message), kindOf(message));
+        const done = w.items.shift();
+        send(PATHS.fromWorker[i], () => deliver(done), kindOf(done));
       });
     });
 
@@ -320,7 +353,7 @@ export function createSimulation() {
 mobile: { value: perSecond('mobile'), status: status(open && incident.notified) },
       gateway: { value: queued, status: status(!active) },
       services: { value: active, of: Math.max(wanted, active), status: status(active < wanted) },
-      kafka: { value: sim.broker.length, status: status(sim.broker.length > 8) },
+      kafka: { value: sim.broker.messages.length, status: status(sim.broker.messages.length > 15) },
       workers: { value: workers, of: sim.workers.length, status: status(workers < sim.workers.length) },
       sql: { value: perSecond('sql'), status: 'ok' },
       llm: { value: events.llm, status: 'ok' },
